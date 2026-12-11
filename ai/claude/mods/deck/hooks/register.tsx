@@ -10,6 +10,7 @@ import { C, herdrTheme, setTheme, soft } from './theme'
 import { splitAll } from './blocks'
 import { pickPin, type Pin } from './pin'
 import { ago, cellWidth, fit, type Fit, ciFromGithub, ciFromGitlab, elapsed, modelName, tokensOf, untilText, type Ci } from './board'
+import { detailOf, isBusy, sortAgents, workLines, type Act, type Agent } from './work'
 
 // 입력창 바로 위 한 줄 계기판 — 모델·컨텍스트·사용량 한도·CI, 오른쪽 끝에 지금 도는 작업.
 // 경로·브랜치·바뀐 파일은 herdr 앱이 보여 줘서 뺐다.
@@ -169,9 +170,10 @@ async function start($: EngineInterface): Promise<void> {
   })
   $.clock.every(5_000, () => void refreshUsage($))
   $.clock.every(60_000, () => void refreshCi($))
-  // 도는 동안만 스피너를 돌린다.
+  $.clock.every(3_000, () => void refreshAgents($))
+  // 도는 동안만 스피너를 돌린다(이 대화의 턴 · 일하는 서브에이전트 · 팀원).
   $.clock.every(250, () => {
-    if (turn) $.ui.invalidate('ui.render')
+    if (turn || agents.some(isBusy)) $.ui.invalidate('ui.render')
   })
   // 쉬는 동안엔 펫만 0.25초마다 — 도는 동안은 위 스피너가 다시 그린다.
   $.clock.every(250, () => {
@@ -396,6 +398,32 @@ function toggleFold($: EngineInterface, key: string): void {
 
 // 고정 pane 하나 — /deck:pin 이 직전 답의 표(없으면 답 전체)를 띄운다. Esc 로 닫히지 않고 /deck:pin off · ✕ 로 내린다.
 // 모듈 변수라 리로드하면 비고, pane 은 남아 「다시 /deck:pin」 을 보인다.
+// ── 작업 현황 pane(/deck:work) — 서브에이전트 · 팀원이 무엇을 하는지 ─────────────
+// 목록 · 상태 · 진행 요약은 $.agent.list()(3초마다), 지금 하는 일은 그 에이전트의 tool.call 로 잡는다.
+// 일하는 에이전트가 처음 생기면 이 세션에서 한 번 저절로 연다(엔진이 144칸 이상일 때만 자리를 준다).
+const WORK = 'deck-work'
+let agents: Agent[] = []
+const acts = new Map<string, Act>()
+let workAuto = false
+
+async function refreshAgents($: EngineInterface): Promise<void> {
+  const list = await $.agent.list().catch(() => [])
+  agents = sortAgents(list.map(a => ({
+    id: a.id,
+    name: a.name ?? a.description,
+    status: a.status,
+    label: (a.label || a.description).split('\n').find(l => l.trim()) ?? '',
+    startTime: a.startTime,
+    tokens: a.tokenCount,
+    cwd: a.cwd,
+  })))
+  if (!workAuto && agents.some(isBusy)) {
+    workAuto = true
+    void $.ui.open({ id: WORK, title: '작업 현황' })
+  }
+  $.ui.invalidate('ui.render')
+}
+
 const PIN = 'deck-pin'
 let pinned: Pin | null = null
 
@@ -455,6 +483,13 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'deck:pin' }, async ($, e) => ({ text: await pinCommand($, String(e.args ?? '').trim()) }))
 
+  on('command.run', { command: 'deck:work' }, async $ => {
+    workAuto = true
+    await refreshAgents($)
+    const opened = await $.ui.open({ id: WORK, title: '작업 현황' })
+    return { text: opened.isPlaced ? '작업 현황 pane 을 열었다' : `작업 현황 pane 을 아직 못 띄웠다: ${opened.reason}` }
+  })
+
   // /deck:pet: 이 세션에서 숨기기·띄우기만. 아예 끄기는 설정 pet: off.
   on('command.run', { command: 'deck:pet' }, async ($, e) => {
     const off = String(e.args ?? '').trim() === 'off'
@@ -488,11 +523,19 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e)) // 계기판이 깨져도 프롬프트는 막지 않는다
 
   on('tool.call', async ($, e, next) => {
+    // 서브에이전트 · 팀원의 도구 = 작업 현황 pane 의 '지금 하는 일'
+    const who = e.agentId
+    const act: Act | null = who ? { tool: e.tool, detail: detailOf(e as unknown as Record<string, unknown>), at: await $.clock.now().catch(() => 0), done: false } : null
+    if (who && act) acts.set(who, act)
+    const ended = () => {
+      if (who && act && acts.get(who) === act) acts.set(who, { ...act, done: true })
+    }
     // 커밋 검문: git-commit 스킬 규칙에 걸리면 실행 전에 돌려보낸다 — 고칠 곳을 짚어 주면 모델이 고쳐 다시 한다.
     const why = e.tool === 'Bash' ? await commitCheck($, e.command) : null
     if (why) {
       say(await $.clock.now().catch(() => 0), 'deny', '검문에 걸렸어... 고쳐서 다시!', C.red, 60_000)
       pet.hurtUntil = (await $.clock.now().catch(() => 0)) + 20_000 // 시계를 못 읽어도 검문·결과는 그대로
+      ended()
       return { deny: why }
     }
     const t = turn
@@ -513,6 +556,7 @@ export const register: Register = (on, options) => {
       } else if (e.tool === 'Bash' && readCommit(e.command, cwd)?.commit) say(at, 'commit', '냠! 커밋 깔끔 ✓', C.green, 0)
       return r
     } finally {
+      ended()
       if (t && e.tool === 'Agent') t.agents -= 1
       if (e.tool === 'Bash' || EDITS.has(e.tool)) void refreshGit($)
     }
@@ -745,6 +789,20 @@ export const register: Register = (on, options) => {
   on('ui.close', { id: VIEW }, async ($, e, next) => {
     viewing = null
     return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('ui.render', { component: 'Pane', requestId: WORK }, async ($, e, next) => {
+    if (e.surface !== 'terminal') return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    const now = await $.clock.now()
+    const cols = Math.max(20, (e.viewport?.columns ?? 60) - 2)
+    const lines = workLines(agents, acts, now, Math.floor(now / 120), cols).slice(0, Math.max(1, (e.viewport?.rows ?? 24) - 1))
+    const color = (tone: string) => (tone === 'busy' ? C.green : tone === 'red' ? C.red : tone === 'dim' ? C.sub : C.text)
+    return (
+      <Box flexDirection="column">
+        {lines.map((l, i) => <Text key={`w${i}`} color={color(l.tone)} bold={l.bold === true && l.tone !== 'dim'}>{l.text === '' ? ' ' : l.text}</Text>)}
+      </Box>
+    )
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PIN }, async ($, e, next) => {

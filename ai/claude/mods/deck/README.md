@@ -31,6 +31,15 @@ Claude Code 화면 한 벌. 입력창 바로 위 계기판, 답 속 그림, 크�
 - `/deck:pin off` · pane 의 `✕ 내리기` — 내린다.
 - 고정한 내용은 모듈 변수라 `/reload-plugins` 하면 비고, pane 엔 「다시 /deck:pin」 이 뜬다.
 
+## 작업 현황 — `/deck:work`
+
+서브에이전트 · 팀원이 **무엇을 하고 있는지** 옆 pane 에 띄운다. 일하는 에이전트가 처음 생기면 세션마다 한 번 저절로 열리고(엔진이 144칸 이상일 때만 자리를 준다), 닫았거나 좁으면 `/deck:work` 로 연다.
+
+- 에이전트마다 머리 줄: 일하는 중이면 초록 **스피너**(⠋⠙⠹…), 쉬는 중(idle) ◌ · 답 기다림 ◐ · 끝 ✓ · 실패 ✗ · 멈춤 ■ — 이름 · 상태 · 걸린 시간 · 쓴 토큰.
+- `▸ 지금 Bash · 할일 시험 돌리기 (12초 전)` — 그 에이전트가 지금 부르는 도구와 설명(없으면 파일 이름 · 명령). 끝났으면 `▸ 마지막 …` 흐리게.
+- 그 아래 진행 요약 한 줄 · 일하는 워크트리 폴더 이름. 끝난 에이전트는 맨 아래 흐리게.
+- 목록 · 상태는 `$.agent.list()` 3초마다, 지금 하는 도구는 그 에이전트의 `tool.call` 로 잡는다 — deck 이 켜지기 전에 부른 도구는 안 잡힌다.
+
 ## 답 속 그림
 
 Claude 에게 "이 터미널은 그림을 그린다"는 안내를 붙여, 그림이 나은 곳에 아래 문법을 쓰게 한다. 그림 밑에 포인터를 올리면 `⤢ 크게 보기` · `▴ 접기`(차트는 `↓ PNG 저장` 도). 크게 보기는 입력창 위 넓은 pane 하나에 꽉 차게, Esc 로 닫는다. 접기는 그 그림을 한 줄로 접고, 그 줄의 `▾ 펼치기` 로 되돌린다 — 다른 답에 나온 같은 그림은 그대로고, 리로드하면 다 펼쳐진다.
@@ -85,7 +94,7 @@ herdr 테마를 따른다. `~/.config/herdr/config.toml` 의 `[theme] name`(herd
 
 ## 구조
 
-훅 모듈은 플러그인마다 하나이고 `$` 는 import 한 함수로 넘길 수 없어서, 타이머·그리기·훅은 모두 `hooks/register.tsx` 에 있다. `$` 를 안 쓰는 것만 나눴다 — `theme.ts`(herdr 테마 18개 팔레트·설정 읽기), `blocks.ts`(답을 블록으로), `board.ts`(git·시간·칸 맞추기·서명 줄 찾기), `commit.ts`(커밋 검문), `pet.ts`(펫 상태·반 칸 블록), `slime.ts`(슬라임 모션), `help.ts`(/deck:help 안내), `images.ts`·`fences.ts`·`parse.ts`(이미지 줄·차트·mermaid 찾기). 렌더러는 `bin/` 의 node·sh 다(훅 모듈엔 Node 가 없다). 그린 그림은 `~/.cache/claude-deck/pictures/` 에 남겨(`diskcache.mjs`, 렌더러 소스까지 해시) 리로드·재시작해도 다시 그리지 않는다. `sync.mjs` 는 `/deck:sync`.
+훅 모듈은 플러그인마다 하나이고 `$` 는 import 한 함수로 넘길 수 없어서, 타이머·그리기·훅은 모두 `hooks/register.tsx` 에 있다. `$` 를 안 쓰는 것만 나눴다 — `theme.ts`(herdr 테마 18개 팔레트·설정 읽기), `blocks.ts`(답을 블록으로), `board.ts`(git·시간·칸 맞추기·서명 줄 찾기), `commit.ts`(커밋 검문), `pet.ts`(펫 상태·반 칸 블록), `slime.ts`(슬라임 모션), `help.ts`(/deck:help 안내), `work.ts`(작업 현황 pane 의 줄), `images.ts`·`fences.ts`·`parse.ts`(이미지 줄·차트·mermaid 찾기). 렌더러는 `bin/` 의 node·sh 다(훅 모듈엔 Node 가 없다). 그린 그림은 `~/.cache/claude-deck/pictures/` 에 남겨(`diskcache.mjs`, 렌더러 소스까지 해시) 리로드·재시작해도 다시 그리지 않는다. `sync.mjs` 는 `/deck:sync`.
 
 ```
 claude plugin validate ai/claude/mods/deck
