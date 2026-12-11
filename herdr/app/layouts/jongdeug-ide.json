@@ -108,6 +108,8 @@
                     "position": "top"
                   },
                   "background": "background",
+                  "border": { "width": 1, "color": "background" },
+                  "focus": { "width": 1, "color": "dim" },
                   "radius": 0,
                   "gap": 8,
                   "lone": true
