@@ -1,7 +1,7 @@
 import type { EngineInterface, RenderElement, Register } from 'claude-code'
 
 import { helpText } from './help'
-import { commitProblems, readCommit, type Repo } from './commit'
+import { commitProblems, isTeamRepo, readCommit, type Repo } from './commit'
 import { stateOf, type PetState } from './pet'
 import { SLIME_COLS, slimeRows } from './slime'
 import { gridFor, isImagePath } from './images'
@@ -80,10 +80,7 @@ async function commitCheck($: EngineInterface, command: string): Promise<string 
         return r.exitCode === 0 ? r.stdout.trim() : ''
       }
       const branch = await git('symbolic-ref', '--short', 'HEAD') // 커밋 없는 새 브랜치도 읽힌다(detached 면 빈 값)
-      const root = await git('rev-parse', '--show-toplevel')
-      // 팀 레포 = CLAUDE.md 가 백엔드팀 공통 블록(backend-llm-wiki/REPO-CLAUDE.md)을 import 하는 저장소.
-      const md = root ? await $.fs.read(`${root}/CLAUDE.md`).catch(() => '') : ''
-      if (branch) repo = { branch, team: /backend-llm-wiki\/REPO-CLAUDE\.md/.test(String(md)) }
+      if (branch) repo = { branch, team: isTeamRepo(await git('remote', 'get-url', 'origin')) }
     } catch {
       // 저장소를 못 읽으면 브랜치 규칙만 건너뛴다.
     }

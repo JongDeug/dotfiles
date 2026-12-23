@@ -65,7 +65,7 @@ git-commit 스킬이 앞에서 쓰는 법을 이끌고, deck 은 실행 직전�
 - 제목: `type(scope): 제목`, type 은 feat · fix · refactor · perf · test · docs · chore · style · build · ci · revert. Merge·Revert 기본 제목과 fixup! 은 넘긴다.
 - 브랜치: `fix/…` 에선 `fix:` 처럼 브랜치 prefix 와 type 을 맞춘다.
 - 본문: 60칸 넘는 줄이 문장부호 없이 끝나고 다음 줄이 이어지면(폭 맞춰 끊은 줄), 표(`|`), 공백 여러 칸으로 맞춘 열.
-- 팀 레포만: develop · main · master 에 바로 커밋. 팀 레포 = 저장소 CLAUDE.md 가 `backend-llm-wiki/REPO-CLAUDE.md` 를 import 하는 곳.
+- 팀 레포만: develop · main · master 에 바로 커밋. 팀 레포 = origin 이 GitLab `com.themobilityone.dev` 그룹인 곳. main · master 에 바로 커밋하는 `llm-wiki` · `m1firewall` 은 뺀다.
 
 명령 속 글만 읽으므로 `-F 파일` 로 넘긴 메시지와 편집기로 쓴 메시지는 못 본다. 따옴표 속 글·heredoc 은 명령으로 치지 않는다(글 속 "git commit" 에 속지 않는다).
 

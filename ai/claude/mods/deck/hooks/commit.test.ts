@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { commitProblems, readCommit, type Repo } from './commit'
+import { commitProblems, isTeamRepo, readCommit, type Repo } from './commit'
 
 const check = (command: string, repo?: Repo) => {
   const plan = readCommit(command, '/repo')
@@ -47,6 +47,14 @@ test('브랜치 prefix 와 type 을 맞춘다, 팀 레포 develop 직접 커밋�
   expect(check('git commit -m "feat: x"', { branch: 'feature/tap', team: true })).toEqual([])
   expect(check('git commit -m "feat: x"', { branch: 'develop', team: true })!.join()).toMatch(/develop 에 바로/)
   expect(check('git commit -m "feat: x"', { branch: 'main', team: false })).toEqual([])
+})
+
+test('팀 레포 — 회사 GitLab 그룹, 바로 커밋하는 두 곳은 뺀다', () => {
+  const group = 'gitlab.com:com.themobilityone.dev'
+  for (const p of ['deploy-config.git', 'com.m1ucs/processor/dji.git', 'utility/llm-wiki-tools.git']) expect(isTeamRepo(`git@${group}/${p}`)).toBe(true)
+  expect(isTeamRepo('https://gitlab.com/com.themobilityone.dev/deploy-config.git')).toBe(true)
+  for (const p of ['llm-wiki.git', 'llm-wiki', 'm1firewall.git']) expect(isTeamRepo(`git@${group}/${p}`)).toBe(false)
+  for (const o of ['', 'git@github.com:JongDeug/dotfiles.git']) expect(isTeamRepo(o)).toBe(false)
 })
 
 test('본문 — 문장 중간 줄바꿈, 표, 열 맞춤', () => {

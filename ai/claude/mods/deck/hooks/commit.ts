@@ -19,6 +19,11 @@ export type CommitPlan = {
 }
 export type Repo = { branch: string; team: boolean }
 
+// 팀 레포 = origin 이 회사 GitLab 그룹인 저장소. llm-wiki · m1firewall 은 main · master 에 바로 커밋하는 곳이라 뺀다.
+export function isTeamRepo(origin: string): boolean {
+  return /gitlab\.com[:/]com\.themobilityone\.dev\/(?!(?:llm-wiki|m1firewall)(?:\.git)?\/?$)/.test(origin)
+}
+
 // 따옴표 속 글과 heredoc 본문을 걷어 낸 명령 — 메시지 안의 ; · && · -a 에 속지 않게.
 function bare(command: string): string {
   return command
