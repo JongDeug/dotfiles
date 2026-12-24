@@ -118,6 +118,8 @@ const GROUPS = [
     ["p", "prev tab", () => run("tab.prev")],
     ["shift-x", "close tab", () => run("tab.close")],
     [".", "rename tab", () => run("tab.rename")],
+    ["<", "move tab ←", () => run("tab.move", { by: -1 })],
+    [">", "move tab →", () => run("tab.move", { by: 1 })],
   ]],
   ["Space", [
     ["shift-n", "new space", () => run("space.new")],
@@ -127,7 +129,7 @@ const GROUPS = [
     ["}", "next space", () => run("space.next")],
     ["shift-w", "worktree", worktree("open", 560, 480)],
   ]],
-  // Zed: project panel (jongdeug-ide has no Changes); the same key closes it
+  // Zed: project panel; the same key closes it (Changes is the tab bar's button)
   ["Panel", [
     ["e", "files", () => panel("files")],
     ["shift-g", "git graph", () => panel("git-graph")],

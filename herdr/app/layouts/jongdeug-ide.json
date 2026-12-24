@@ -105,7 +105,8 @@
                     },
                     "reveal": "always",
                     "height": 30,
-                    "position": "top"
+                    "position": "top",
+                    "program_background": true
                   },
                   "background": "background",
                   "border": { "width": 1, "color": "background" },
@@ -129,6 +130,14 @@
                       "type": "block",
                       "content": {
                         "mod": "files-md"
+                      }
+                    },
+                    {
+                      "id": "changes",
+                      "type": "block",
+                      "content": {
+                        "mod": "changes",
+                        "props": { "bare": true }
                       }
                     }
                   ],
@@ -164,6 +173,7 @@
     }
   ],
   "background": "canvas",
+  "link_handlers": ["zed-link"],
   "terminal_padding": [
     14,
     12
