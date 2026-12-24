@@ -6,7 +6,9 @@ layouts/*
 !layouts/main-num.json
 !layouts/jongdeug.json
 !layouts/jongdeug-ide.json
-# Zed git panel mods from dantech99/herdr-zed-layout: no license upstream, so they stay local (not in this public repo)
-mods/zed-changes/
-mods/zed-diff/
-mods/zed-file/
+!layouts/herdr-zed.json
+!layouts/herdr-zed.svg
+# From dantech99/herdr-zed-layout: no license upstream, so they stay local (not in this public repo). zed-link is mine.
+mods/zed-*/
+!mods/zed-link/
+themes/tokyo-night.json

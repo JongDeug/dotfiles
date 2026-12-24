@@ -5,7 +5,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { run, terminals, nextCommand, theme, shared, props, spaces, agents, keys, window } from "herdr";
+import { run, terminals, nextCommand, theme, shared, props, spaces, agents, keys, window, appHome, readTextFile } from "herdr";
 
 const CAP = 3; // prefix q fills slots 1..3
 const MARK = { blocked: "!", done: "✓", working: "◐" };
@@ -33,6 +33,12 @@ function paletteHint() {
 
 export default class Queue extends View {
   init(_props, cx) {
+    // This computer's name: ~/.config/herdr-app/machine-name, as in spaces-num.
+    this.localName = "This computer";
+    cx.spawn(async (cx) => {
+      try { this.localName = (await readTextFile(`${appHome()}/machine-name`))?.trim() || this.localName; } catch {}
+      cx.notify();
+    });
     cx.spawn(async () => {
       for (;;) {
         const c = await nextCommand();
@@ -69,7 +75,7 @@ export default class Queue extends View {
     const label = (icon, text) => h_flex().gap(6).items_center().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     return h_flex().id("root").size_full().px(14).gap(16).items_center().bg(t.chrome).text_size(11.8).text_color(t.muted)
       .child(h_flex().gap(6).items_center().text_size(11).children(queue))
-      .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
+      .child(label(space?.machine ? "server" : "monitor", space?.machine ?? this.localName))
       .when(Boolean(space?.branch), (el) => el.child(label("branch", space.branch)))
       .child(h_flex().gap(6).items_center().child(div().size(6).rounded(3).bg(t.dim)).child(`${list.length} agents`)
         .when(needs > 0, (el) => el.child(div().text_color(t.blocked).child(`· ${needs} needs you`))))

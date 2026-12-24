@@ -1,0 +1,4 @@
+# herdr-core settings (~/.config/herdr-core/config.toml). All defaults for now; uncomment to change.
+# notes = false        # hc types nothing on its own (no notes to parent agents)
+# shell = ["nu"]       # shell for new terminals
+# draft_wait = 60      # seconds an unsent draft holds sends and notes

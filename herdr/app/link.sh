@@ -5,16 +5,26 @@
 set -eu
 SRC=$(cd "$(dirname "$0")" && pwd)
 APP=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
-mkdir -p "$APP/mods"
+mkdir -p "$APP/mods" "$APP/themes" "$HOME/.config"
 
 link() { # $1 source, $2 destination: refuse to clobber a real file/folder
   if [ -e "$2" ] && [ ! -L "$2" ]; then echo "skip (real file there, move it first): $2"; return; fi
   ln -sfn "$1" "$2.link-tmp" && mv -fh "$2.link-tmp" "$2"
 }
 
+own() { # a file the app writes itself: a running app recreates it at once, so back it up and swap in one step
+  if [ -f "$2" ] && [ ! -L "$2" ]; then b="$2.bak-$(date +%Y%m%d-%H%M%S)"; cp -p "$2" "$b"; echo "backed up: $b"
+    ln -sfn "$1" "$2.link-tmp" && mv -fh "$2.link-tmp" "$2"
+  else link "$1" "$2"; fi
+}
+
 for m in "$SRC"/mods/*/; do m=${m%/}; link "$m" "$APP/mods/$(basename "$m")"; done
 link "$SRC/layouts" "$APP/layouts"
-link "$SRC/keys.json" "$APP/keys.json"
-link "$SRC/programs.json" "$APP/programs.json"
+own "$SRC/keys.json" "$APP/keys.json"
+own "$SRC/programs.json" "$APP/programs.json"
+own "$SRC/settings.json" "$APP/settings.json"
+for f in "$SRC"/themes/*.json; do link "$f" "$APP/themes/$(basename "$f")"; done
+link "$(dirname "$SRC")/core" "$HOME/.config/herdr-core"
 mkdir -p "$HOME/.local/bin" && link "$SRC/bin/herdr-open" "$HOME/.local/bin/herdr-open"
-echo "linked: $(ls "$SRC/mods" | tr '\n' ' ')layouts keys.json programs.json"
+echo "linked: $(ls "$SRC/mods" | tr '\n' ' ')layouts themes keys.json programs.json settings.json herdr-core"
+[ -s "$APP/machine-name" ] || echo "name this Mac in the sidebar: echo <work|personal> > $APP/machine-name"
