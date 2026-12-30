@@ -2,8 +2,6 @@ import type { EngineInterface, RenderElement, Register } from 'claude-code'
 
 import { helpText } from './help'
 import { commitProblems, isTeamRepo, readCommit, type Repo } from './commit'
-import { stateOf, type PetState } from './pet'
-import { SLIME_COLS, slimeRows } from './slime'
 import { gridFor, isImagePath } from './images'
 import { pickMode, type Mode } from './parse'
 import { C, herdrTheme, setTheme, soft } from './theme'
@@ -29,18 +27,6 @@ const busy = { git: false, ci: false, usage: false }
 
 type Turn = { startedAt: number; tools: number; current: string; agents: number; edits: Set<string> }
 let turn: Turn | null = null
-// 펫(슬라임): 설정에서 껐나(pet: off), 이 세션에서 /deck:pet off 로 숨겼나, 다친 때(거절·도구 오류)까지.
-const pet = { kind: 'slime' as 'slime' | 'off', hidden: false, hurtUntil: 0 }
-// 말풍선: 사건 때 3초. 같은 말(key)은 gap 안에 다시 안 한다(기본 10분). 계속되는 상태(캐시 식음·5H)는 바뀌는 순간에만.
-let bubble: { text: string; color: string; until: number } | null = null
-const said = new Map<string, number>()
-const seen = { tired: false }
-function say(now: number, key: string, text: string, color: string, gap = 600_000) {
-  if (now - (said.get(key) ?? -Infinity) < gap) return
-  said.set(key, now)
-  bubble = { text, color, until: now + 3000 }
-}
-let last: { seconds: number; tools: number; edits: number } | null = null
 
 type Usage = {
   tokens: number
@@ -58,15 +44,6 @@ async function sh($: EngineInterface, argv: string[]): Promise<string> {
   return exitCode === 0 ? stdout.trim() : ''
 }
 
-
-function petState(now: number): PetState {
-  return stateOf({
-    working: turn !== null,
-    hurtUntil: pet.hurtUntil,
-    now,
-    fiveHour: usage?.limits.find(l => l.kind === 'five_hour')?.percent,
-  })
-}
 
 async function commitCheck($: EngineInterface, command: string): Promise<string | null> {
   const plan = readCommit(command, cwd)
@@ -114,10 +91,8 @@ const refreshCi = ($: EngineInterface) =>
       const url = await sh($, ['git', 'remote', 'get-url', 'origin'])
       host = url.includes('github.com') ? 'github' : url.includes('gitlab') ? 'gitlab' : null
     }
-    const was = ci?.state
     if (host === 'github') ci = ciFromGithub(await sh($, ['gh', 'run', 'list', '-b', branch, '-L', '1', '--json', 'status,conclusion,updatedAt,workflowName,url']))
     else if (host === 'gitlab') ci = ciFromGitlab(await sh($, ['glab', 'ci', 'list', '-b', branch, '-P', '1', '-F', 'json']))
-    if (ci?.state === 'fail' && was && was !== 'fail') say(await $.clock.now(), 'ci', 'CI 깨졌어!', C.red, 0)
   })
 
 const refreshUsage = ($: EngineInterface) =>
@@ -159,7 +134,6 @@ async function start($: EngineInterface): Promise<void> {
   await Promise.all([refreshGit($), refreshUsage($)])
   void refreshCi($)
   await refreshTheme($)
-  say(await $.clock.now(), 'hi', '안녕!', C.teal)
   $.clock.every(10_000, () => {
     void refreshGit($)
     void refreshTheme($)
@@ -170,13 +144,9 @@ async function start($: EngineInterface): Promise<void> {
   $.clock.every(250, () => {
     if (turn) $.ui.invalidate('ui.render')
   })
-  // 쉬는 동안엔 펫만 0.25초마다 — 도는 동안은 위 스피너가 다시 그린다.
-  $.clock.every(250, () => {
-    if (!turn && pet.kind !== 'off' && !pet.hidden) $.ui.invalidate('ui.render')
-  })
 }
 
-// 명령: /deck:help · pin · pet · config · sync 는 commands/*.md 가 이름을 내고(엔진이 deck: 을 붙인다) 아래 command.run 훅이 답한다.
+// 명령: /deck:help · pin · config · sync 는 commands/*.md 가 이름을 내고(엔진이 deck: 을 붙인다) 아래 command.run 훅이 답한다.
 
 // ── 그림: 답 속 ```mermaid · ```chart · 이미지 줄, Read 로 읽은 이미지 ─────────────
 // 그리기는 node(bin/*.mjs)·sh(bin/convert.sh)가 하고, 여기선 쌓아 두었다가 한 번에 넘긴다.
@@ -434,7 +404,6 @@ export const register: Register = (on, options) => {
   if (typeof options.max_rows === 'number') pic.maxRows = options.max_rows
   if (typeof options.scale === 'number') pic.scale = options.scale
   if (options.style === 'sketch') pic.style = 'sketch'
-  if (options.pet === 'off') pet.kind = 'off'
 
 
   on('command.run', { command: 'deck:help' }, async () => ({ text: helpText() }))
@@ -451,14 +420,6 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'deck:pin' }, async ($, e) => ({ text: await pinCommand($, String(e.args ?? '').trim()) }))
-
-  // /deck:pet: 이 세션에서 숨기기·띄우기만. 아예 끄기는 설정 pet: off.
-  on('command.run', { command: 'deck:pet' }, async ($, e) => {
-    const off = String(e.args ?? '').trim() === 'off'
-    pet.hidden = off
-    $.ui.invalidate('ui.render')
-    return { text: off ? '펫을 이 세션에서 숨겼다 (/deck:pet 으로 다시)' : '펫을 띄웠다 (/deck:pet off 로 숨김 · 아예 끄기는 /plugin → deck → configure 의 pet)' }
-  })
 
   on('turn.step', async function* ($, e, next) {
     if (!e.agentId) {
@@ -488,8 +449,6 @@ export const register: Register = (on, options) => {
     // 커밋 검문: git-commit 스킬 규칙에 걸리면 실행 전에 돌려보낸다 — 고칠 곳을 짚어 주면 모델이 고쳐 다시 한다.
     const why = e.tool === 'Bash' ? await commitCheck($, e.command) : null
     if (why) {
-      say(await $.clock.now().catch(() => 0), 'deny', '검문에 걸렸어... 고쳐서 다시!', C.red, 60_000)
-      pet.hurtUntil = (await $.clock.now().catch(() => 0)) + 20_000 // 시계를 못 읽어도 검문·결과는 그대로
       return { deny: why }
     }
     const t = turn
@@ -502,13 +461,7 @@ export const register: Register = (on, options) => {
       $.ui.invalidate('ui.render')
     }
     try {
-      const r = await next(e)
-      const at = await $.clock.now().catch(() => 0) // 시계를 못 읽어도 검문·결과는 그대로
-      if (r.isError) {
-        pet.hurtUntil = at + 20_000
-        say(at, 'error', '앗, 에러...', C.red)
-      } else if (e.tool === 'Bash' && readCommit(e.command, cwd)?.commit) say(at, 'commit', '냠! 커밋 깔끔 ✓', C.green, 0)
-      return r
+      return await next(e)
     } finally {
       if (t && e.tool === 'Agent') t.agents -= 1
       if (e.tool === 'Bash' || EDITS.has(e.tool)) void refreshGit($)
@@ -522,9 +475,8 @@ export const register: Register = (on, options) => {
     const r = await next(e)
     // 서브에이전트의 턴이 끝난 건 이 대화의 턴이 끝난 게 아니다.
     if (e.agentId) return r
-    if (turn) last = { seconds: Math.round(((await $.clock.now()) - turn.startedAt) / 1000), tools: turn.tools, edits: turn.edits.size }
-    if (turn && last && last.seconds >= 60) say(await $.clock.now(), 'done', `다 했다! ${elapsed(last.seconds)}`, C.yellow, 0)
     turn = null
+    $.ui.invalidate('ui.render')
     void refreshGit($)
     void refreshUsage($)
     return r
@@ -764,25 +716,18 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // 띠의 맨 아래 줄(입력창 바로 위)이 계기판 한 줄이다. 펫(4줄)은 그 오른쪽 끝에서 위로 솟고, 말풍선은 펫 왼쪽 위.
+  // 띠의 맨 아래 줄(입력창 바로 위)이 계기판 한 줄이다.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
     if (e.surface !== 'terminal' || e.props.hasSurvey) return below
     void start($)
     const { Box, Text } = $.ui.resolve(e)
     const now = await $.clock.now()
-    // 5H 80% 를 넘는 순간엔 말풍선.
-    const tiredNow = (usage?.limits.find(l => l.kind === 'five_hour')?.percent ?? 0) >= 80
-    if (tiredNow && !seen.tired) say(now, '5h', '5H 거의 다 썼어', C.yellow, 3_600_000)
-    seen.tired = tiredNow
     // 바탕색은 테마 바탕 쪽으로 누그러뜨려(soft) 칠한다.
     const pill = (bg: string, fg: string, text: string, bold = true) => <Text backgroundColor={soft(bg)} color={fg} bold={bold}>{` ${text} `}</Text>
     const label = (bg: string, text: string) => pill(bg, C.ink, text)
 
-    const full = Math.max(20, e.props.bodyColumns)
-    // 펫: 100칸 넘을 때만. 맨 아래 줄에서 그 폭만큼 계기판 알약이 줄어든다.
-    const showPet = pet.kind !== 'off' && !pet.hidden && full >= 100
-    const cols = showPet ? full - SLIME_COLS - 2 : full
+    const cols = Math.max(20, e.props.bodyColumns)
     // 알약 하나 = 그림 + 칸 수 + 중요도(작을수록 끝까지 남는다). 좁으면 fit 이 큰 p 부터 뺀다.
     type Item = Fit & { el: RenderElement }
     const item = (el: RenderElement, text: string, p: number, glue = false): Item => ({ el, w: cellWidth(text), p, glue })
@@ -834,9 +779,6 @@ export const register: Register = (on, options) => {
       if (turn.edits.size) parts.push(`편집 ${turn.edits.size}`)
       if (turn.agents > 0) parts.push(`에이전트 ${turn.agents}`)
       tail.push(pillItem(C.mauve, C.ink, parts.join('  '), 2))
-    } else if (last) {
-      const t = `지난 턴 ${elapsed(last.seconds)} · 도구 ${last.tools}${last.edits ? ` · 편집 ${last.edits}` : ''}`
-      tail.push(item(<Text color={C.sub}>{t}</Text>, t, 9))
     }
     // 한 줄: 들어가는 알약만, 붙은 것(glue)은 사이 칸 없이. right 는 오른쪽 끝으로 민다.
     const line = (left: Item[], right: Item[]) => {
@@ -859,33 +801,6 @@ export const register: Register = (on, options) => {
       )
     }
 
-    const dash = row.length + tail.length ? line(row, tail) : <Box flexGrow={1} />
-    if (!showPet) return row.length + tail.length ? <Box flexDirection="column">{below}{dash}</Box> : below
-    // 펫 윗 세 줄은 오른쪽 끝에, 마지막 줄은 계기판 줄 오른쪽에 — 그래야 계기판이 늘 맨 아래 줄이다.
-    const slime = slimeRows(petState(now), now).map((runs, y) => (
-      <Text key={`d${y}`}>{runs.map((r, i) => <Text key={`r${i}`} color={r.fg} backgroundColor={r.bg}>{r.text}</Text>)}</Text>
-    ))
-    // 말풍선: 둥근 상자(엔진이 테두리를 그린다)를 띄워(absolute) 띠 높이는 그대로 둔다. 3줄이라 계기판 줄에 안 걸친다.
-    const bub = bubble && now < bubble.until ? bubble : null
-    return (
-      <Box flexDirection="column">
-        {below}
-        <Box flexDirection="row" justifyContent="flex-end">
-          {bub ? (
-            <Box position="absolute" top={0} right={SLIME_COLS + 2} flexDirection="row" alignItems="center">
-              <Box borderStyle="round" borderColor={C.overlay} paddingX={1}>
-                <Text color={bub.color} bold>{bub.text}</Text>
-              </Box>
-              <Text color={C.overlay}>╴</Text>
-            </Box>
-          ) : null}
-          <Box flexDirection="column" width={SLIME_COLS} flexShrink={0}>{slime.slice(0, -1)}</Box>
-        </Box>
-        <Box flexDirection="row" columnGap={2}>
-          {dash}
-          <Box width={SLIME_COLS} flexShrink={0}>{slime.at(-1)}</Box>
-        </Box>
-      </Box>
-    )
+    return row.length + tail.length ? <Box flexDirection="column">{below}{line(row, tail)}</Box> : below
   })
 }

@@ -1,7 +1,7 @@
 # Flight Deck (`deck`)
 
 `/deck:help` — 하는 일과 명령을 한 장으로 대화에 찍는다.
-`/deck:config` — 설정(style · pet · scale · max_rows · cell_aspect)을 보여 주고, `/deck:config <이름> <값>` 으로 바꾼다. `/plugin → deck → configure` 와 같은 곳에 저장된다.
+`/deck:config` — 설정(style · scale · max_rows · cell_aspect)을 보여 주고, `/deck:config <이름> <값>` 으로 바꾼다. `/plugin → deck → configure` 와 같은 곳에 저장된다.
 `/deck:sync` — push 한 deck 을 `~/.claude`·`~/.claude-work` 에 깔고, herdr 안(TUI 는 `herdr`, 데스크톱 앱은 `hc`)의 쉬는 Claude 세션에 `/reload-plugins` 를 보낸다(작업 중·입력 중·부른 세션은 건너뜀). 끝나면 알림으로 요약.
 
 Claude Code 화면 한 벌. 입력창 바로 위 계기판, 답 속 그림, 크게 보기 pane 이 한 mod 다. 색은 herdr 테마(gruvbox dark) — `hooks/theme.ts` 하나에서 바꾼다.
@@ -17,10 +17,10 @@ Claude Code 화면 한 벌. 입력창 바로 위 계기판, 답 속 그림, 크�
  ◆ Opus 5.5  high   CTX ▰▰▰▰▰▱▱▱ 63%   5H ▱▱▱▱▱▱▱▱ 6% ⟲ 4h 46m   7D ▰▰▰▱▱▱▱▱ 40% ⟲ 2d 16h   CI ✓ build · 3분 전      ⠹ 12s  Bash  도구 3
 ```
 
-- 모델·effort(주황), 컨텍스트(늘 초록)·5시간·7일을 같은 ▰▱ 8칸 게이지로(한도는 50%·80% 에서 초록 → 노랑 → 빨강, 초기화까지 남은 시간), CI(GitHub `gh` · GitLab `glab`, 현재 브랜치 마지막 실행). 오른쪽 끝은 도는 동안 스피너·경과·지금 도구·도구/편집/에이전트 수, 끝나면 `지난 턴 …`.
-- 입력창 위 띠(`AbovePrompt`)의 맨 아래 줄이다. 펫은 그 오른쪽 끝에서 위로 솟는다.
+- 모델·effort(주황), 컨텍스트(늘 초록)·5시간·7일을 같은 ▰▱ 8칸 게이지로(한도는 50%·80% 에서 초록 → 노랑 → 빨강, 초기화까지 남은 시간), CI(GitHub `gh` · GitLab `glab`, 현재 브랜치 마지막 실행). 오른쪽 끝은 도는 동안 스피너·경과·지금 도구·도구/편집/에이전트 수.
+- 입력창 위 띠(`AbovePrompt`)의 맨 아래 줄이다.
 - 경로·브랜치·바뀐 파일은 herdr 앱(사이드바·아래 줄)이 보여 줘서 뺐다.
-- **좁은 pane** — 한 줄에 안 들어가면 덜 중요한 것부터 뺀다(지난 턴 → 초기화 시각 → effort → CI → 7D → 모델 …). CTX 는 끝까지 남는다.
+- **좁은 pane** — 한 줄에 안 들어가면 덜 중요한 것부터 뺀다(초기화 시각 → effort → CI → 7D → 모델 …). CTX 는 끝까지 남는다.
 - 갱신: 도는 동안 0.25초(스피너), 컨텍스트·한도 5초, git 10초(명령·편집이 끝날 때도), CI 1분. 값은 `$.session.usage()`(statusline 과 같은 숫자), `$.session.model()`, git·gh·glab. effort 는 요청마다 엔진이 실어 보낸 값(`turn.step`)이라 `/effort max` 처럼 세션에서만 바꾼 것도 맞게 보인다. 첫 요청 전엔 설정 파일의 `effortLevel`.
 
 ## 고정 — `/deck:pin`
@@ -60,18 +60,9 @@ git-commit 스킬이 앞에서 쓰는 법을 이끌고, deck 은 실행 직전�
 
 명령 속 글만 읽으므로 `-F 파일` 로 넘긴 메시지와 편집기로 쓴 메시지는 못 본다. 따옴표 속 글·heredoc 은 명령으로 치지 않는다(글 속 "git commit" 에 속지 않는다).
 
-## 펫 (슬라임 말랑이)
-
-입력창 위 띠 오른쪽 끝에 펫이 산다(설정 `pet`: `slime` 기본 · `off`, 100칸보다 좁으면 숨는다). 펫은 그림만 — 글자는 없다.
-
-- 슬라임(21칸 × 4줄): 바닥에 앉은 반타원 젤리를 너비·높이·기울기·위치로 그때그때 계산해 찍는다(`slime.ts`). 일하는 동안엔 깜빡이다 왼쪽을 힐끔 보고, 왼쪽으로 사르륵 녹아 흘러가 사라졌다가(바닥 자국이 말라 간다) 오른쪽 위에서 뚝 떨어져 뿅 하고 다시 선다.
-- 사건이 있으면 슬라임 왼쪽에 말풍선 상자가 3초 뜬다: 커밋 성공(냠! 커밋 깔끔 ✓) · 검문에 걸림 · 도구 오류 · 1분 넘은 턴 끝 · 5H 80% 넘는 순간 · CI 실패 · 세션 시작. 같은 말은 10분에 한 번, 띠 높이는 그대로다.
-- 기다리는 동안엔 천천히 숨만 쉬고(가끔 깜빡), 커밋 검문·도구 오류 뒤 20초는 시무룩, 5H 한도 80% 넘으면 지쳐서 납작.
-- `/deck:pet off` 는 이 세션에서만 숨기고 `/deck:pet` 은 다시 띄운다.
-
 ## 테마
 
-herdr 테마를 따른다. `~/.config/herdr/config.toml` 의 `[theme] name`(herdr 내장 18개 — gruvbox·catppuccin·tokyo-night·dracula·nord·one-dark·solarized·kanagawa·rose-pine·vesper 와 그 라이트판)을 10초마다 읽고, `auto_switch = true` 면 맥 라이트·다크 모드로 짝을 고른다. 계기판 알약·게이지·안내·답 속 mermaid·chart·슬라임이 다 같이 바뀌고, 리로드는 필요 없다. 그림은 테마마다 따로 그려 둔다(돌아오면 다시 안 그린다). `terminal` 처럼 고정 색이 없는 테마는 gruvbox.
+herdr 테마를 따른다. `~/.config/herdr/config.toml` 의 `[theme] name`(herdr 내장 18개 — gruvbox·catppuccin·tokyo-night·dracula·nord·one-dark·solarized·kanagawa·rose-pine·vesper 와 그 라이트판)을 10초마다 읽고, `auto_switch = true` 면 맥 라이트·다크 모드로 짝을 고른다. 계기판 알약·게이지·안내·답 속 mermaid·chart 가 다 같이 바뀌고, 리로드는 필요 없다. 그림은 테마마다 따로 그려 둔다(돌아오면 다시 안 그린다). `terminal` 처럼 고정 색이 없는 테마는 gruvbox.
 
 ## 설정 (`/plugin` → deck → configure)
 
@@ -80,15 +71,14 @@ herdr 테마를 따른다. `~/.config/herdr/config.toml` 의 `[theme] name`(herd
 | `cell_aspect` | `2.2` | 칸 높이÷너비. 그림이 길쭉하면 줄이고 납작하면 키운다 |
 | `max_rows` | `30` | 답 속 이미지·mermaid 하나의 최대 높이(줄) |
 | `scale` | `1` | 다이어그램 크기(0.5~2). 1 이면 라벨이 터미널 글자 크기 |
-| `pet` | `slime` | `off` 면 안 띄움 |
 | `style` | `clean` | `sketch` 면 손그림 — 다이어그램은 rough 선·손글씨체, 차트는 흔들리는 모양을 단색으로 채우고 축·글자도 손그림 |
 
 ## 구조
 
-훅 모듈은 플러그인마다 하나이고 `$` 는 import 한 함수로 넘길 수 없어서, 타이머·그리기·훅은 모두 `hooks/register.tsx` 에 있다. `$` 를 안 쓰는 것만 나눴다 — `theme.ts`(herdr 테마 18개 팔레트·설정 읽기), `blocks.ts`(답을 블록으로), `board.ts`(git·시간·칸 맞추기·서명 줄 찾기), `commit.ts`(커밋 검문), `pet.ts`(펫 상태·반 칸 블록), `slime.ts`(슬라임 모션), `help.ts`(/deck:help 안내), `images.ts`·`fences.ts`·`parse.ts`(이미지 줄·차트·mermaid 찾기). 렌더러는 `bin/` 의 node·sh 다(훅 모듈엔 Node 가 없다). 그린 그림은 `~/.cache/claude-deck/pictures/` 에 남겨(`diskcache.mjs`, 렌더러 소스까지 해시) 리로드·재시작해도 다시 그리지 않는다. `sync.mjs` 는 `/deck:sync`.
+훅 모듈은 플러그인마다 하나이고 `$` 는 import 한 함수로 넘길 수 없어서, 타이머·그리기·훅은 모두 `hooks/register.tsx` 에 있다. `$` 를 안 쓰는 것만 나눴다 — `theme.ts`(herdr 테마 18개 팔레트·설정 읽기), `blocks.ts`(답을 블록으로), `board.ts`(git·시간·칸 맞추기·서명 줄 찾기), `commit.ts`(커밋 검문), `help.ts`(/deck:help 안내), `images.ts`·`fences.ts`·`parse.ts`(이미지 줄·차트·mermaid 찾기). 렌더러는 `bin/` 의 node·sh 다(훅 모듈엔 Node 가 없다). 그린 그림은 `~/.cache/claude-deck/pictures/` 에 남겨(`diskcache.mjs`, 렌더러 소스까지 해시) 리로드·재시작해도 다시 그리지 않는다. `sync.mjs` 는 `/deck:sync`.
 
 ```
 claude plugin validate ai/claude/mods/deck
-claude plugin test ai/claude/mods/deck     # 61개
+claude plugin test ai/claude/mods/deck     # 48개
 node ai/claude/mods/deck/bin/check.mjs     # mermaid 글꼴 점검 (npm ci 뒤)
 ```

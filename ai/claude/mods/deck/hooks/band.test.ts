@@ -59,11 +59,4 @@ describe('board band', () => {
     await $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-5', effort: 'max', messageCount: 1 }).next()
     expect((await ui.find({ text: /^ max $/ }))?.text).toBe(' max ')
   })
-  test('펫을 띄워도 계기판은 그대로 — 펫은 그 오른쪽', async ($, on) => {
-    mock.clock(on, { now: START })
-    world(on, { live: { tokens: 300000 } })
-    const ui = await $.ui.mount({ plugin: 'deck', surface: 'terminal', component: 'AbovePrompt', props: band })
-    expect((await ui.find({ text: /^ CTX $/ }))?.text).toBe(' CTX ')
-    expect(await ui.find({ text: /▀|▄|█/ })).toBeDefined()
-  })
 })

@@ -1,5 +1,5 @@
 // Flight Deck 의 색 — herdr 테마를 따른다. ~/.config/herdr/config.toml 의 [theme] name(auto_switch 면 맥 라이트·다크)을
-// 읽어 setTheme 으로 C 를 그 테마 색으로 바꾼다. 계기판·안내·펫이 C 를 읽고, 렌더러(bin/)에는 그림 그릴 때 색을 넘긴다.
+// 읽어 setTheme 으로 C 를 그 테마 색으로 바꾼다. 계기판·안내가 C 를 읽고, 렌더러(bin/)에는 그림 그릴 때 색을 넘긴다.
 
 type Colors = {
   light: boolean // 밝은 바탕 테마
