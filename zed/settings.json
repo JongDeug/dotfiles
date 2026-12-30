@@ -43,7 +43,7 @@
       "default_config_options": {
         "effort": "high",
         "fast": true,
-        "model": "claude-opus-5-6"
+        "model": "opus"
       },
       "type": "registry"
     }
