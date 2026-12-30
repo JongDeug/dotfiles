@@ -4,21 +4,21 @@
 `/deck:config` — 설정(style · scale · max_rows · cell_aspect)을 보여 주고, `/deck:config <이름> <값>` 으로 바꾼다. `/plugin → deck → configure` 와 같은 곳에 저장된다.
 `/deck:sync` — push 한 deck 을 `~/.claude`·`~/.claude-work` 에 깔고, herdr 안(TUI 는 `herdr`, 데스크톱 앱은 `hc`)의 쉬는 Claude 세션에 `/reload-plugins` 를 보낸다(작업 중·입력 중·부른 세션은 건너뜀). 끝나면 알림으로 요약.
 
-Claude Code 화면 한 벌. 입력창 바로 아래 계기판, 답 속 그림, 크게 보기 pane 이 한 mod 다. 색은 herdr 테마(gruvbox dark) — `hooks/theme.ts` 하나에서 바꾼다.
+Claude Code 화면 한 벌. 입력창 바로 위 계기판, 답 속 그림, 크게 보기 pane 이 한 mod 다. 색은 herdr 테마(gruvbox dark) — `hooks/theme.ts` 하나에서 바꾼다.
 
 ```
 /plugin marketplace add JongDeug/dotfiles
 /plugin install deck@jongdeug
 ```
 
-## 계기판 — 입력창 바로 아래 한 줄 (statusline 대체)
+## 계기판 — 입력창 바로 위 한 줄 (statusline 대체)
 
 ```
  ◆ Opus 5.5  high   CTX ▰▰▰▰▰▱▱▱ 63%   5H ▱▱▱▱▱▱▱▱ 6% ⟲ 4h 46m   7D ▰▰▰▱▱▱▱▱ 40% ⟲ 2d 16h   CI ✓ build · 3분 전
 ```
 
 - 모델·effort(주황), 컨텍스트(늘 초록)·5시간·7일을 같은 ▰▱ 8칸 게이지로(한도는 50%·80% 에서 초록 → 노랑 → 빨강, 초기화까지 남은 시간), CI(GitHub `gh` · GitLab `glab`, 현재 브랜치 마지막 실행).
-- statusline 자리(`StatusLine`)다. 입력창 위 띠(`AbovePrompt`)엔 엔진이 접는 버튼 `[-]` 를 늘 붙인다.
+- 입력창 위 띠(`AbovePrompt`)의 맨 아래 줄이다.
 - 경로·브랜치·바뀐 파일은 herdr 앱(사이드바·아래 줄)이 보여 줘서 뺐다.
 - **좁은 pane** — 한 줄에 안 들어가면 덜 중요한 것부터 뺀다(초기화 시각 → effort → CI → 7D → 모델 …). CTX 는 끝까지 남는다.
 - 갱신: 컨텍스트·한도 5초, git 10초(명령이 끝날 때도), CI 1분. 값은 `$.session.usage()`(statusline 과 같은 숫자), `$.session.model()`, git·gh·glab. effort 는 요청마다 엔진이 실어 보낸 값(`turn.step`)이라 `/effort max` 처럼 세션에서만 바꾼 것도 맞게 보인다. 첫 요청 전엔 설정 파일의 `effortLevel`.

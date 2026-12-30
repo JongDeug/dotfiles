@@ -9,7 +9,7 @@ import { splitAll } from './blocks'
 import { pickPin, type Pin } from './pin'
 import { ago, cellWidth, fit, type Fit, ciFromGithub, ciFromGitlab, modelName, tokensOf, untilText, type Ci } from './board'
 
-// 입력창 바로 아래 한 줄 계기판 — 모델·컨텍스트·사용량 한도·CI.
+// 입력창 바로 위 한 줄 계기판 — 모델·컨텍스트·사용량 한도·CI.
 // 경로·브랜치·바뀐 파일은 herdr 앱이 보여 줘서 뺐다.
 // 모듈 변수는 리로드 때 비워지고 session.start 는 다시 오지 않는다 — 처음 그릴 때 시작한다.
 
@@ -683,10 +683,11 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // statusline 자리(입력창과 안내 줄 사이). 입력창 위 띠엔 엔진이 접는 버튼 [-] 를 늘 붙여서 옮겼다.
-  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+  // 띠의 맨 아래 줄(입력창 바로 위)이 계기판 한 줄이다. 입력창 아래로는 두 번 옮겼다가(0.26·0.32) 다 되돌렸다.
+  // 오른쪽 [-] 는 엔진이 이 띠에 늘 그리는 접기 버튼이라 끄거나 가릴 수 없다.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
-    if (e.surface !== 'terminal') return below
+    if (e.surface !== 'terminal' || e.props.hasSurvey) return below
     void start($)
     const { Box, Text } = $.ui.resolve(e)
     const now = await $.clock.now()
@@ -694,7 +695,7 @@ export const register: Register = (on, options) => {
     const pill = (bg: string, fg: string, text: string, bold = true) => <Text backgroundColor={soft(bg)} color={fg} bold={bold}>{` ${text} `}</Text>
     const label = (bg: string, text: string) => pill(bg, C.ink, text)
 
-    const cols = Math.max(20, e.props.columns - 4) // 엔진의 들여쓰기 몫을 뺀다
+    const cols = Math.max(20, e.props.bodyColumns)
     // 알약 하나 = 그림 + 칸 수 + 중요도(작을수록 끝까지 남는다). 좁으면 fit 이 큰 p 부터 뺀다.
     type Item = Fit & { el: RenderElement }
     const item = (el: RenderElement, text: string, p: number, glue = false): Item => ({ el, w: cellWidth(text), p, glue })
@@ -740,14 +741,14 @@ export const register: Register = (on, options) => {
       const [bg, mark] = ci.state === 'ok' ? [C.green, '✓'] : ci.state === 'fail' ? [C.red, '✗'] : ci.state === 'run' ? [C.yellow, '⟳'] : [C.surface, '·']
       row.push(pillItem(bg, ci.state === 'other' ? C.sub : C.ink, `CI ${mark} ${ci.name}${ci.at ? ` · ${ago(ci.at, now)}` : ''}`, 5))
     }
-    // 들어가는 알약만, 붙은 것(glue)은 사이 칸 없이.
+    // 들어가는 알약만, 붙은 것(glue)은 사이 칸 없이. 윗글에 붙지 않게 한 줄 띄운다.
     const keep = fit(row, cols)
     const shown = row.filter((_, i) => keep[i])
     if (!shown.length) return below
     return (
       <Box flexDirection="column">
         {below}
-        <Box flexDirection="row">
+        <Box flexDirection="row" marginTop={1}>
           {shown.flatMap((it, i) => (i && !it.glue ? [<Text> </Text>, it.el] : [it.el]))}
         </Box>
       </Box>
