@@ -1,12 +1,19 @@
 import { expect, test } from 'claude-code/testing'
 
-import { ago, cellWidth, claudeTrailer, fit, ciFromGithub, ciFromGitlab, modelName, tokensOf, untilText } from './board'
+import { ago, cellWidth, claudeTrailer, fit, ciFromGithub, ciFromGitlab, isFresh, modelName, tokensOf, untilText } from './board'
 
 test('CI 상태', () => {
   expect(ciFromGithub('[{"status":"completed","conclusion":"success","updatedAt":"2026-10-07T08:00:00Z","workflowName":"build","url":"u"}]')?.state).toBe('ok')
   expect(ciFromGithub('[{"status":"in_progress"}]')?.state).toBe('run')
   expect(ciFromGithub('[]')).toBe(null)
   expect(ciFromGitlab('[{"status":"failed","web_url":"w"}]')?.state).toBe('fail')
+})
+
+test('하루 지난 CI 는 안 띄운다', () => {
+  const at = (h: number) => ({ state: 'ok' as const, name: 'build', url: '', at: 1_000_000_000_000 - h * 3_600_000 })
+  expect(isFresh(at(23), 1_000_000_000_000)).toBe(true)
+  expect(isFresh(at(64 * 24), 1_000_000_000_000)).toBe(false)
+  expect(isFresh({ state: 'run', name: 'CI', url: '', at: 0 }, 1_000_000_000_000)).toBe(true)
 })
 
 test('시간 표시', () => {

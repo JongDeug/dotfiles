@@ -19,6 +19,9 @@ export function ciFromGitlab(json: string): Ci | null {
   return { state, name: 'pipeline', url: run.web_url ?? '', at: Date.parse(run.updated_at ?? '') || 0 }
 }
 
+// 하루 지난 CI 는 지금 하는 일과 상관없는 옛 소식이라 띄우지 않는다. 시각을 모르면 막 시작한 것으로 본다.
+export const isFresh = (ci: Ci, now: number) => !ci.at || now - ci.at < 86_400_000
+
 // 지난 시각을 "방금 · 3분 전 · 2시간 전 · 5일 전" 으로.
 export function ago(at: number, now: number): string {
   const s = Math.max(0, Math.round((now - at) / 1000))

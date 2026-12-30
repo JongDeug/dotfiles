@@ -7,7 +7,7 @@ import { pickMode, type Mode } from './parse'
 import { C, herdrTheme, setTheme, soft } from './theme'
 import { splitAll } from './blocks'
 import { pickPin, type Pin } from './pin'
-import { ago, cellWidth, fit, type Fit, ciFromGithub, ciFromGitlab, modelName, tokensOf, untilText, type Ci } from './board'
+import { ago, cellWidth, fit, type Fit, ciFromGithub, ciFromGitlab, isFresh, modelName, tokensOf, untilText, type Ci } from './board'
 
 // 입력창 바로 위 한 줄 계기판 — 모델·컨텍스트·사용량 한도·CI.
 // 경로·브랜치·바뀐 파일은 herdr 앱이 보여 줘서 뺐다.
@@ -686,7 +686,7 @@ export const register: Register = (on, options) => {
         }
       })
     }
-    if (ci) {
+    if (ci && isFresh(ci, now)) {
       const [bg, mark] = ci.state === 'ok' ? [C.green, '✓'] : ci.state === 'fail' ? [C.red, '✗'] : ci.state === 'run' ? [C.yellow, '⟳'] : [C.surface, '·']
       row.push(pillItem(bg, ci.state === 'other' ? C.sub : C.ink, `CI ${mark} ${ci.name}${ci.at ? ` · ${ago(ci.at, now)}` : ''}`, 5))
     }
