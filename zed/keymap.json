@@ -23,7 +23,9 @@
       "ctrl-space shift-a": "agent::NewTerminalThread",
       "ctrl-space g": "git_graph::Open",
       // The right dock's git panel (settings.json docks it right).
-      "ctrl-space shift-g": "git_panel::ToggleFocus"
+      "ctrl-space shift-g": "git_panel::ToggleFocus",
+      // The LazyGit task (tasks.json) as a full-size center tab.
+      "ctrl-space shift-l": ["task::Spawn", { "task_name": "LazyGit", "reveal_target": "center" }]
     }
   },
   {
