@@ -801,6 +801,6 @@ export const register: Register = (on, options) => {
       )
     }
 
-    return row.length + tail.length ? <Box flexDirection="column">{below}{line(row, tail)}</Box> : below
+    return row.length + tail.length ? <Box flexDirection="column">{below}<Box marginTop={1}>{line(row, tail)}</Box></Box> : below // 윗글에 붙지 않게 한 줄 띄운다
   })
 }
