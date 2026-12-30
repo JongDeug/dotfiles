@@ -129,8 +129,8 @@ async function start($: EngineInterface): Promise<void> {
   cwd = await $.session.cwd()
   home = (await $.env.get('HOME')) ?? ''
   // 첫 요청 전까지 보일 effort — 설정 파일에서 읽는다. 요청이 가면 turn.step 이 실제 값으로 바꾼다.
-  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
-  effort = (await $.env.get('CLAUDE_EFFORT')) || (await sh($, ['node', '-e', `try{console.log(require(${JSON.stringify(`${dir}/settings.json`)}).effortLevel||'')}catch{}`]))
+  // 못 읽어도 계기판은 떠야 한다: 여기서 던지면 아래 사용량·타이머까지 다 멈춘다.
+  effort = (await $.env.get('CLAUDE_EFFORT')) || String((await $.settings.read({ key: 'effortLevel' }).catch(() => '')) ?? '')
   await Promise.all([refreshGit($), refreshUsage($)])
   void refreshCi($)
   await refreshTheme($)

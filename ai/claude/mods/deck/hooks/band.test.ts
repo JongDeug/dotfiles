@@ -47,6 +47,15 @@ describe('board band', () => {
     expect((await ui.find({ text: /^⟲ 4h 46m $/ }))?.text).toBe('⟲ 4h 46m ')
   })
 
+  test('설정을 못 읽어도 모델·CTX·한도는 보인다', async ($, on) => {
+    mock.clock(on, { now: START })
+    world(on, { live: { tokens: 300000 }, limits: [{ kind: 'five_hour', percentUsed: 6 }] })
+    on('settings.read', () => ({ deny: '막힘' }) as never)
+    const ui = await $.ui.mount({ plugin: 'deck', surface: 'terminal', component: 'AbovePrompt', props: band })
+    expect((await ui.find({ text: /^ CTX $/ }))?.text).toBe(' CTX ')
+    expect((await ui.find({ text: /^ 5H $/ }))?.text).toBe(' 5H ')
+  })
+
   test('effort 는 요청에 실린 값 — /effort 로 세션에서만 바꾼 max 도 설정 파일 값 대신 보인다', async ($, on) => {
     mock.clock(on, { now: START })
     world(on)
