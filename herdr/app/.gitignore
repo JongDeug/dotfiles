@@ -3,6 +3,7 @@ mods/*/jsconfig.json
 mods/*/*.d.ts
 # layouts/ is linked whole (the app replaces files atomically); only mine is tracked
 layouts/*
+!layouts/boss.json
 !layouts/main-num.json
 !layouts/jongdeug.json
 !layouts/jongdeug-ide.json

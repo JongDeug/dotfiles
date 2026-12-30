@@ -1,0 +1,81 @@
+{
+  "id": "root",
+  "title": "관제",
+  "type": "column",
+  "theme": "chaos",
+  "background": "chrome",
+  "titlebar": "none",
+  "traffic_lights": [14, 14],
+  "ui_font": "ChaosSans",
+  "font": "D2KodingLigature Nerd Font",
+  "terminal_line_height": 1.25,
+  "terminal_padding": [10, 16],
+  "link_handlers": ["zed-link"],
+  "children": [
+    {
+      "id": "body",
+      "type": "row",
+      "divider": { "width": 1, "color": "border", "hover": "dim" },
+      "children": [
+        {
+          "id": "sidebar",
+          "type": "column",
+          "resizable": false,
+          "size": { "px": 236 },
+          "min": 170,
+          "max": 400,
+          "children": [
+            {
+              "id": "side-top",
+              "type": "block",
+              "content": { "mod": "boss", "props": { "role": "top" } },
+              "size": { "px": 40 },
+              "window_drag": true
+            },
+            {
+              "id": "side",
+              "type": "block",
+              "content": { "mod": "boss", "props": { "role": "side" } }
+            }
+          ]
+        },
+        {
+          "id": "work",
+          "type": "column",
+          "resizable": false,
+          "children": [
+            {
+              "id": "tabs",
+              "type": "block",
+              "content": { "mod": "boss", "props": { "role": "bar" } },
+              "size": { "px": 40 },
+              "window_drag": true
+            },
+            {
+              "id": "main",
+              "type": "block",
+              "background": "input",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 1,
+                  "background": "background",
+                  "border": { "width": 1, "color": "background" },
+                  "focus": { "width": 1, "color": "dim" },
+                  "focus_lone": false,
+                  "header": {
+                    "content": { "mod": "boss", "props": { "role": "head" } },
+                    "height": 32,
+                    "position": "top",
+                    "reveal": "always"
+                  },
+                  "lone": true
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

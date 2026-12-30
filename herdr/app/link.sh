@@ -26,5 +26,6 @@ own "$SRC/settings.json" "$APP/settings.json"
 for f in "$SRC"/themes/*.json; do link "$f" "$APP/themes/$(basename "$f")"; done
 link "$(dirname "$SRC")/core" "$HOME/.config/herdr-core"
 mkdir -p "$HOME/.local/bin" && link "$SRC/bin/herdr-open" "$HOME/.local/bin/herdr-open"
+link "$(dirname "$SRC")/boss/herdr-boss" "$HOME/.local/bin/herdr-boss"
 echo "linked: $(ls "$SRC/mods" | tr '\n' ' ')layouts themes keys.json programs.json settings.json herdr-core"
 [ -s "$APP/machine-name" ] || echo "name this Mac in the sidebar: echo <work|personal> > $APP/machine-name"

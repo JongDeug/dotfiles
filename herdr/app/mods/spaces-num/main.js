@@ -315,7 +315,7 @@ export default class Spaces extends View {
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     // Number spaces in the order shown; prefix ⇧N and ctrl-N select through shared "spaces.order".
-    const ids = [null, ...remote].flatMap(m => rows.filter(r => (r.w.machine ?? null) === m)).map(r => r.w.id);
+    const ids = [null, ...remote].flatMap(m => rows.filter(r => (r.w.machine ?? null) === m && r.w.name !== "관제")).map(r => r.w.id); // 관제는 번호 없이(boss 레이아웃의 ⌃0)
     this.num = new Map(ids.map((id, n) => [id, n + 1]));
     if (JSON.stringify(shared("spaces.order")) !== JSON.stringify(ids)) setShared("spaces.order", ids);
     const loading = m => {
@@ -452,7 +452,7 @@ export default class Spaces extends View {
           .gap(folded() ? 6 : 9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)).child(div().text_size(10.5).text_color(t.dim).child(String(this.num?.get(w.id) ?? ""))))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(String(this.num?.get(w.id) ?? "?"))))
+          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(String(this.num?.get(w.id) ?? "·"))))
           .when(folded(), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(w.name)))
           .when(!folded(), el => el.child(div().flex_shrink(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
             .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())),
@@ -461,7 +461,7 @@ export default class Spaces extends View {
 
   // The rail: the space's avatar with its initial (M, C, B) and its number on the corner; hover tells its name.
   compact({ w, i }, t) {
-    const n = this.num?.get(w.id) ?? i + 1;
+    const n = this.num?.get(w.id) ?? "·";
     return h_flex().flex_none().h(34).justify_center().items_center().child(h_flex()
       .id(`space-${w.id}`)
       .relative()

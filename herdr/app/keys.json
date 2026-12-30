@@ -75,5 +75,17 @@
     "cmd-left": "send:\u0001",
     "cmd-right": "send:\u0005",
     "cmd-backspace": "send:\u0015"
+  },
+  "layout:boss": {
+    "ctrl-0": "boss.home",
+    "ctrl-1": "boss.space1",
+    "ctrl-2": "boss.space2",
+    "ctrl-3": "boss.space3",
+    "ctrl-4": "boss.space4",
+    "ctrl-5": "boss.space5",
+    "ctrl-6": "boss.space6",
+    "ctrl-7": "boss.space7",
+    "ctrl-8": "boss.space8",
+    "ctrl-9": "boss.space9"
   }
 }

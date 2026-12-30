@@ -1,0 +1,6 @@
+{
+  "permissions": {
+    "allow": ["Bash(herdr-boss ls)", "Bash(herdr-boss load:*)", "Bash(herdr-boss go:*)", "Bash(hc ls:*)", "Bash(hc get:*)", "Bash(hc read:*)", "Bash(herdr-app ls)"],
+    "deny": ["Bash(hc keys:*)", "Bash(hc kill:*)", "Bash(hc rm:*)", "Bash(hc interrupt:*)", "Bash(hc send --force:*)", "Bash(git push:*)", "Edit", "Write", "NotebookEdit"]
+  }
+}
