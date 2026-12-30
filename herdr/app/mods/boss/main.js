@@ -221,7 +221,7 @@ export default class Boss extends View {
           .child(v_flex().px(14).pb(2).children(g.spaces.map(space)));
       })))
       .child(h_flex().id("boss-home").h(38).flex_none().px(14).gap(7).items_center().border_t(1).border_color(t.input).hover((s) => s.bg(t.hover)).on_click(() => this.home())
-        .child(svg("mods/boss/board.svg").size(13).flex_none().text_color(t.foreground)).child(div().flex_1().text_size(12.5).font_bold().text_color(t.foreground).child(BOSS))
+        .child(svg("mods/boss/board.svg").size(13).flex_none().text_color(t.foreground)).child(div().flex_1().text_size(12.5).font_bold().text_color(t.foreground).child("Control Center"))
         .child(keycap(t, "⌃0")));
   }
 

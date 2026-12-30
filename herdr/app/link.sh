@@ -7,14 +7,15 @@ SRC=$(cd "$(dirname "$0")" && pwd)
 APP=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 mkdir -p "$APP/mods" "$APP/themes" "$HOME/.config"
 
+TMP="$APP/.link-tmp" # mods 폴더 안에 두면 앱이 새 mod 로 알고 배치 파일에 적는다
 link() { # $1 source, $2 destination: refuse to clobber a real file/folder
   if [ -e "$2" ] && [ ! -L "$2" ]; then echo "skip (real file there, move it first): $2"; return; fi
-  ln -sfn "$1" "$2.link-tmp" && mv -fh "$2.link-tmp" "$2"
+  ln -sfn "$1" "$TMP" && mv -fh "$TMP" "$2"
 }
 
 own() { # a file the app writes itself: a running app recreates it at once, so back it up and swap in one step
   if [ -f "$2" ] && [ ! -L "$2" ]; then b="$2.bak-$(date +%Y%m%d-%H%M%S)"; cp -p "$2" "$b"; echo "backed up: $b"
-    ln -sfn "$1" "$2.link-tmp" && mv -fh "$2.link-tmp" "$2"
+    ln -sfn "$1" "$TMP" && mv -fh "$TMP" "$2"
   else link "$1" "$2"; fi
 }
 
