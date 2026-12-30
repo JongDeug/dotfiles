@@ -51,8 +51,8 @@ The artifact skills assume a publish; by default this page is a local file inste
 - **Path**: outside the code repo, today's date first so files stay time-sorted: `~/.cache/explain/YYYY-MM-DD-<slug>.html`.
 - **Skeleton**: no publish wrapper adds one, so start the file with `<!doctype html>`, `<html lang="ko">`, `<meta charset="utf-8">` and the viewport meta (`viewport-fit=cover`). Without the charset, Korean text can render garbled.
 - **Libraries**: the artifact CDN allowlist still applies (cdnjs pinned UMD builds), so the same file can be published later unchanged. Mermaid is not rendered natively in a local file — draw diagrams as inline SVG.
-- **Open**: follow the `ego-browser` skill — `ego-browser nodejs`, open a taskSpace, `page.goto("file://<absolute path>")`, then `task.finish({ keep: ["p1"] })` so the page stays up. Not Chrome, not the terminal-browser pane.
-- **Check once**: take one screenshot of the page (ego `page.screenshot()` before `finish`, or headless Chrome), make one pass of fixes for what it shows, and stop. No second look.
+- **Open**: run `ego-view <absolute path> <screenshot.png>` — it opens the page as a tab in the shared ego `viewer` space (reloading the tab if this file is already open, never overwriting another tab) and saves a screenshot. Not Chrome, not the terminal-browser pane.
+- **Check once**: read that screenshot, make one pass of fixes for what it shows, rerun `ego-view` without the screenshot argument, and stop. No second look.
 - **Publish only when the user wants to share it** (a link for someone else, a teammate, phone). Then strip the doctype/html/meta lines the publish wrapper supplies and call `Artifact` with the file, an `icon`, and a one-sentence `description`.
 
 ---
