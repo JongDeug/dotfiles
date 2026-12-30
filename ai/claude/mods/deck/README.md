@@ -14,14 +14,14 @@ Claude Code 화면 한 벌. 입력창 바로 위 계기판, 답 속 그림, 크�
 ## 계기판 — 입력창 바로 위 한 줄 (statusline 대체)
 
 ```
- ◆ Opus 5.5  high   CTX ▰▰▰▰▰▱▱▱ 63%   5H ▱▱▱▱▱▱▱▱ 6% ⟲ 4h 46m   7D ▰▰▰▱▱▱▱▱ 40% ⟲ 2d 16h   CI ✓ build · 3분 전      ⠹ 12s  Bash  도구 3
+ ◆ Opus 5.5  high   CTX ▰▰▰▰▰▱▱▱ 63%   5H ▱▱▱▱▱▱▱▱ 6% ⟲ 4h 46m   7D ▰▰▰▱▱▱▱▱ 40% ⟲ 2d 16h   CI ✓ build · 3분 전
 ```
 
-- 모델·effort(주황), 컨텍스트(늘 초록)·5시간·7일을 같은 ▰▱ 8칸 게이지로(한도는 50%·80% 에서 초록 → 노랑 → 빨강, 초기화까지 남은 시간), CI(GitHub `gh` · GitLab `glab`, 현재 브랜치 마지막 실행). 오른쪽 끝은 도는 동안 스피너·경과·지금 도구·도구/편집/에이전트 수.
+- 모델·effort(주황), 컨텍스트(늘 초록)·5시간·7일을 같은 ▰▱ 8칸 게이지로(한도는 50%·80% 에서 초록 → 노랑 → 빨강, 초기화까지 남은 시간), CI(GitHub `gh` · GitLab `glab`, 현재 브랜치 마지막 실행).
 - 입력창 위 띠(`AbovePrompt`)의 맨 아래 줄이다.
 - 경로·브랜치·바뀐 파일은 herdr 앱(사이드바·아래 줄)이 보여 줘서 뺐다.
 - **좁은 pane** — 한 줄에 안 들어가면 덜 중요한 것부터 뺀다(초기화 시각 → effort → CI → 7D → 모델 …). CTX 는 끝까지 남는다.
-- 갱신: 도는 동안 0.25초(스피너), 컨텍스트·한도 5초, git 10초(명령·편집이 끝날 때도), CI 1분. 값은 `$.session.usage()`(statusline 과 같은 숫자), `$.session.model()`, git·gh·glab. effort 는 요청마다 엔진이 실어 보낸 값(`turn.step`)이라 `/effort max` 처럼 세션에서만 바꾼 것도 맞게 보인다. 첫 요청 전엔 설정 파일의 `effortLevel`.
+- 갱신: 컨텍스트·한도 5초, git 10초(명령이 끝날 때도), CI 1분. 값은 `$.session.usage()`(statusline 과 같은 숫자), `$.session.model()`, git·gh·glab. effort 는 요청마다 엔진이 실어 보낸 값(`turn.step`)이라 `/effort max` 처럼 세션에서만 바꾼 것도 맞게 보인다. 첫 요청 전엔 설정 파일의 `effortLevel`.
 
 ## 고정 — `/deck:pin`
 

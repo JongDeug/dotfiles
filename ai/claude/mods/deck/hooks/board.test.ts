@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { ago, cellWidth, claudeTrailer, fit, ciFromGithub, ciFromGitlab, elapsed, modelName, tokensOf, untilText } from './board'
+import { ago, cellWidth, claudeTrailer, fit, ciFromGithub, ciFromGitlab, modelName, tokensOf, untilText } from './board'
 
 test('CI 상태', () => {
   expect(ciFromGithub('[{"status":"completed","conclusion":"success","updatedAt":"2026-10-07T08:00:00Z","workflowName":"build","url":"u"}]')?.state).toBe('ok')
@@ -10,7 +10,6 @@ test('CI 상태', () => {
 })
 
 test('시간 표시', () => {
-  expect([9, 72, 600].map(elapsed)).toEqual(['9s', '1m12s', '10m00s'])
   expect(ago(0, 30_000)).toBe('방금')
   expect(ago(0, 180_000)).toBe('3분 전')
   expect(ago(0, 7_200_000)).toBe('2시간 전')

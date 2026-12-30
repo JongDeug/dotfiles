@@ -7,13 +7,11 @@ import { pickMode, type Mode } from './parse'
 import { C, herdrTheme, setTheme, soft } from './theme'
 import { splitAll } from './blocks'
 import { pickPin, type Pin } from './pin'
-import { ago, cellWidth, fit, type Fit, ciFromGithub, ciFromGitlab, elapsed, modelName, tokensOf, untilText, type Ci } from './board'
+import { ago, cellWidth, fit, type Fit, ciFromGithub, ciFromGitlab, modelName, tokensOf, untilText, type Ci } from './board'
 
-// 입력창 바로 위 한 줄 계기판 — 모델·컨텍스트·사용량 한도·CI, 오른쪽 끝에 지금 도는 작업.
+// 입력창 바로 위 한 줄 계기판 — 모델·컨텍스트·사용량 한도·CI.
 // 경로·브랜치·바뀐 파일은 herdr 앱이 보여 줘서 뺐다.
 // 모듈 변수는 리로드 때 비워지고 session.start 는 다시 오지 않는다 — 처음 그릴 때 시작한다.
-const EDITS = new Set(['Edit', 'Write', 'NotebookEdit', 'MultiEdit'])
-const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 
 let started = false
 let cwd = ''
@@ -25,8 +23,6 @@ let ci: Ci | null = null
 let host: 'github' | 'gitlab' | null = null
 const busy = { git: false, ci: false, usage: false }
 
-type Turn = { startedAt: number; tools: number; current: string; agents: number; edits: Set<string> }
-let turn: Turn | null = null
 
 type Usage = {
   tokens: number
@@ -140,10 +136,6 @@ async function start($: EngineInterface): Promise<void> {
   })
   $.clock.every(5_000, () => void refreshUsage($))
   $.clock.every(60_000, () => void refreshCi($))
-  // 도는 동안만 스피너를 돌린다.
-  $.clock.every(250, () => {
-    if (turn) $.ui.invalidate('ui.render')
-  })
 }
 
 // 명령: /deck:help · pin · config · sync 는 commands/*.md 가 이름을 내고(엔진이 deck: 을 붙인다) 아래 command.run 훅이 답한다.
@@ -434,37 +426,14 @@ export const register: Register = (on, options) => {
   })
 
 
-  on('prompt.submit', async ($, e, next) => {
-    const startedAt = await $.clock.now()
-    const r = await next(e)
-    // 다른 mod 가 메시지를 막았으면 턴이 시작되지 않는다 — 스피너를 돌리지 않는다.
-    if (r.drop === undefined) {
-      turn = { startedAt, tools: 0, current: '생각 중', agents: 0, edits: new Set() }
-      $.ui.invalidate('ui.render')
-    }
-    return r
-  }).catch(($, e, next) => next(e)) // 계기판이 깨져도 프롬프트는 막지 않는다
-
   on('tool.call', async ($, e, next) => {
     // 커밋 검문: git-commit 스킬 규칙에 걸리면 실행 전에 돌려보낸다 — 고칠 곳을 짚어 주면 모델이 고쳐 다시 한다.
     const why = e.tool === 'Bash' ? await commitCheck($, e.command) : null
-    if (why) {
-      return { deny: why }
-    }
-    const t = turn
-    if (t) {
-      t.tools += 1
-      t.current = e.tool
-      if (e.tool === 'Agent') t.agents += 1
-      const path = (e as { file_path?: unknown }).file_path ?? (e as { notebook_path?: unknown }).notebook_path
-      if (EDITS.has(e.tool) && typeof path === 'string') t.edits.add(path)
-      $.ui.invalidate('ui.render')
-    }
+    if (why) return { deny: why }
     try {
       return await next(e)
     } finally {
-      if (t && e.tool === 'Agent') t.agents -= 1
-      if (e.tool === 'Bash' || EDITS.has(e.tool)) void refreshGit($)
+      if (e.tool === 'Bash') void refreshGit($) // 브랜치가 바뀌었을 수 있다
     }
   }).catch(($, e, next) => next(e))
 
@@ -475,8 +444,6 @@ export const register: Register = (on, options) => {
     const r = await next(e)
     // 서브에이전트의 턴이 끝난 건 이 대화의 턴이 끝난 게 아니다.
     if (e.agentId) return r
-    turn = null
-    $.ui.invalidate('ui.render')
     void refreshGit($)
     void refreshUsage($)
     return r
@@ -751,7 +718,7 @@ export const register: Register = (on, options) => {
       )
     }
 
-    // ── 한 줄: 모델 · CTX · 한도 · CI, 오른쪽 끝에 지금 도는 작업 ─────
+    // ── 한 줄: 모델 · CTX · 한도 · CI ─────
     const row: Item[] = []
     if (model) {
       row.push(pillItem(C.peach, C.ink, `◆ ${model}`, 2))
@@ -773,34 +740,17 @@ export const register: Register = (on, options) => {
       const [bg, mark] = ci.state === 'ok' ? [C.green, '✓'] : ci.state === 'fail' ? [C.red, '✗'] : ci.state === 'run' ? [C.yellow, '⟳'] : [C.surface, '·']
       row.push(pillItem(bg, ci.state === 'other' ? C.sub : C.ink, `CI ${mark} ${ci.name}${ci.at ? ` · ${ago(ci.at, now)}` : ''}`, 5))
     }
-    const tail: Item[] = []
-    if (turn) {
-      const parts = [`${SPIN[Math.floor(now / 250) % SPIN.length]} ${elapsed(Math.round((now - turn.startedAt) / 1000))}`, turn.current, `도구 ${turn.tools}`]
-      if (turn.edits.size) parts.push(`편집 ${turn.edits.size}`)
-      if (turn.agents > 0) parts.push(`에이전트 ${turn.agents}`)
-      tail.push(pillItem(C.mauve, C.ink, parts.join('  '), 2))
-    }
-    // 한 줄: 들어가는 알약만, 붙은 것(glue)은 사이 칸 없이. right 는 오른쪽 끝으로 민다.
-    const line = (left: Item[], right: Item[]) => {
-      const keep = fit([...left, ...right], cols)
-      const draw = (items: Item[], offset: number) => {
-        const out: RenderElement[] = []
-        items.forEach((it, i) => {
-          if (!keep[offset + i]) return
-          if (out.length && !it.glue) out.push(<Text> </Text>)
-          out.push(it.el)
-        })
-        return out
-      }
-      return (
-        <Box flexDirection="row" flexGrow={1}>
-          {draw(left, 0)}
-          <Box flexGrow={1} />
-          {draw(right, left.length)}
+    // 들어가는 알약만, 붙은 것(glue)은 사이 칸 없이. 윗글에 붙지 않게 한 줄 띄운다.
+    const keep = fit(row, cols)
+    const shown = row.filter((_, i) => keep[i])
+    if (!shown.length) return below
+    return (
+      <Box flexDirection="column">
+        {below}
+        <Box flexDirection="row" marginTop={1}>
+          {shown.flatMap((it, i) => (i && !it.glue ? [<Text> </Text>, it.el] : [it.el]))}
         </Box>
-      )
-    }
-
-    return row.length + tail.length ? <Box flexDirection="column">{below}<Box marginTop={1}>{line(row, tail)}</Box></Box> : below // 윗글에 붙지 않게 한 줄 띄운다
+      </Box>
+    )
   })
 }

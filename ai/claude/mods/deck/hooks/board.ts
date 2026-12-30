@@ -19,9 +19,6 @@ export function ciFromGitlab(json: string): Ci | null {
   return { state, name: 'pipeline', url: run.web_url ?? '', at: Date.parse(run.updated_at ?? '') || 0 }
 }
 
-// 72 → "1m12s", 9 → "9s"
-export const elapsed = (seconds: number): string => (seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s`)
-
 // 지난 시각을 "방금 · 3분 전 · 2시간 전 · 5일 전" 으로.
 export function ago(at: number, now: number): string {
   const s = Math.max(0, Math.round((now - at) / 1000))
