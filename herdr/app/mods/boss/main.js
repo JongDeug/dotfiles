@@ -57,8 +57,8 @@ const words = (text) => h_flex().w_full().flex_wrap().gap_x(3).children(text.spl
 const go = (a) => run("pane.focus", { pane: a.pane });
 const dots = (t) => h_flex().gap(3).flex_none().items_center()
   .children([0, 1, 2].map((i) => div().size(3.5).rounded(2).bg(t.muted).loop("opacity", { from: 0.25, to: 1, period: 1100 + i * 180 })));
-// 번호는 늘 보인다. 라임이면 내 차례.
-const num = (t, s) => div().flex_none().w(20).text_size(12).font_semibold().text_color(s.need ? t.blocked : t.dim).child(s.no);
+// 번호는 늘 보인다. 라임 = 내 차례, 흰색 = 일하는 중, 어두운 회색 = 쉬는 중(고른 줄은 배경이 밝아 한 단계 밝게).
+const num = (t, s, picked = false) => div().flex_none().w(20).text_size(12).font_semibold().text_color(s.need ? t.blocked : s.working ? t.foreground : picked ? t.dim : t.idle).child(s.no);
 const keycap = (t, text) => div().flex_none().px(4).h(16).flex().items_center().rounded(4).border(1).border_color(t.input).text_size(10).text_color(t.muted).font_family(layout()?.font ?? "Menlo").child(text); // 터미널 글꼴: 0 이 O 로 보이지 않게
 const machineIcon = (t, name, size) => svg(`mods/boss/${ICON[name] ?? "server"}.svg`).size(size).flex_none().text_color(t.foreground);
 
@@ -189,7 +189,7 @@ export default class Boss extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: active.id } } }); })
         .child(div().text_size(10.5).font_medium().text_color(c.active ? t.muted : t.dim).child(`⌘${i + 1}`))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} (크게)` : name))
-        .children(mine.map((s) => num(t, s).w("auto"))).when(mine.some((s) => s.working && !s.need), (el) => el.child(dots(t)));
+        .children(mine.map((s) => num(t, s, c.active).w("auto"))).when(mine.some((s) => s.working && !s.need), (el) => el.child(dots(t)));
     })))
       .child(div().id("tab-new").size(24).flex_none().flex().items_center().justify_center().rounded(7).text_color(t.dim).hover((s) => s.bg(t.hover))
         .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })).child(svg("mods/workspace-chrome/plus.svg").size(13)));
@@ -207,7 +207,7 @@ export default class Boss extends View {
         .child(v_flex().flex_1().min_w(0).mr(-7)
           .children(c.mine.map((a) => h_flex().id(`ag-${a.address}`).h(22).px(6).gap(5).flex_none().items_center().rounded(6)
             .when(a.pane === here, (el) => el.bg(t.selected)).when(a.pane !== here, (el) => el.hover((x) => x.bg(t.hover))).on_click(() => go(a))
-            .child(num(t, a).text_size(11)).child(div().flex_1().min_w(0).truncate().text_size(11).text_color(a.pane === here || a.need || a.working ? t.foreground : t.dim).child(a.name))
+            .child(num(t, a, a.pane === here).text_size(11)).child(div().flex_1().min_w(0).truncate().text_size(11).text_color(a.pane === here || a.need || a.working ? t.foreground : t.dim).child(a.name))
             .when(a.working && !a.need, (el) => el.child(dots(t)))))
           .when(c.shells.length > 0, (el) => el.child(h_flex().id(`sh-${c.id}`).h(22).pl(31).items_center().rounded(6).text_size(11).text_color(t.dim)
             .when(c.shells.some((p) => p.pane === here), (x) => x.bg(t.selected)).hover((x) => x.bg(t.hover)).on_click(() => go(c.shells[0])).child(shellText(c.shells)))))));
@@ -248,7 +248,7 @@ export default class Boss extends View {
         .child(v_flex().flex_1().min_w(0).gap(1)
           .child(h_flex().h(18).gap(8).items_center().child(div().flex_1().min_w(0).truncate().text_size(11.5).font_medium().text_color(on ? t.foreground : t.dim).child(a.name))
             .child(div().flex_none().text_size(10.5).text_color(t.dim).child(ago(a.since))).when(a.working && !a.need, (el) => el.child(dots(t))))
-          .when(Boolean(a.sum), (el) => el.child(div().text_size(10.5).text_color(t.dim).truncate().child(a.sum)))
+          .when(Boolean(a.sum), (el) => el.child(div().text_size(10.5).text_color(on ? t.dim : t.idle).truncate().child(a.sum)))
           .when(Boolean(a.ask), (el) => el.child(div().text_size(10.5).text_color(t.foreground).child(a.ask))));
     };
     return box.children(g.spaces.map((s, i) => v_flex().flex_none().pt(6).pb(5).when(i > 0, (el) => el.border_t(1).border_color(t.input))
@@ -278,7 +278,7 @@ export default class Boss extends View {
     const dir = !p.cwd ? "" : p.cwd === h ? "~" : p.cwd.startsWith(`${h}/`) ? `~${p.cwd.slice(h.length)}` : p.cwd;
     const bossPane = p.name === CHIEF;
     return row
-      .when(Boolean(a?.no || bossPane), (el) => el.child(num(t, bossPane ? { no: "0" } : a).w("auto").when(bossPane, (x) => x.text_size(16))))
+      .when(Boolean(a?.no || bossPane), (el) => el.child(num(t, bossPane ? { no: "0", working: agents().find((x) => x.address === p.terminal)?.status === "working" } : a).w("auto").when(bossPane, (x) => x.text_size(16))))
       .child(bossPane ? title(CHIEF, 16) : title(a?.name ?? p.name ?? (p.program?.shell ? p.program.name : clean(p.title) || p.program?.name || "터미널")))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(bossPane ? "" : p.branch ? `${dir}, ${p.branch}` : dir))
       .when(Boolean(a?.working && !a.need), (el) => el.child(dots(t)))
