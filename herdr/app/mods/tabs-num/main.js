@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { exec, props, spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, closeOverlay } from "herdr";
+import { exec, props, spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand } from "herdr";
 import { openInZed } from "./zed.js";
 
 // aerospace.toml sends Zed's windows to their own workspace, so after opening Zed go there too.
@@ -40,16 +40,10 @@ export default class Tabs extends View {
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
-    // deck's picture button (bin/panel.mjs) sends "tabs-num.pictures": open the Pictures viewer over the terminals,
-    // replacing one still open (it reads the picture to show from its index.json).
     cx.spawn(async cx => {
       for (;;) {
-        const c = await nextCommand();
         // pane-named's header Zed button: it focuses its pane first, so this opens that pane's repo.
-        if (c === "zed") { this.openZed(cx); continue; }
-        if (c !== "pictures") continue;
-        if (this.viewer) try { closeOverlay(this.viewer); } catch { /* already closed */ }
-        this.viewer = openOverlay({ mod: "pictures", kind: "dialog", width: 0.8, height: 0.85 });
+        if (await nextCommand() === "zed") this.openZed(cx);
       }
     });
   }
