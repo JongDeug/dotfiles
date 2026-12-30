@@ -40,11 +40,12 @@ Claude 에게 "이 터미널은 그림을 그린다"는 안내를 붙여, 그림
 | ```` ```mermaid ```` | 다이어그램. 그림이 안 되는 터미널(iTerm2, tmux 안)이면 선 문자 도형 | `bin/mermaid.mjs` — [beautiful-mermaid](https://github.com/lukilabs/beautiful-mermaid) 레이아웃 + resvg. 한글 칸 맞춤, `style: sketch` 면 손그림(rough.js · Gaegu, `fonts/OFL.txt`) — 상자·마름모·원·실린더·선 모두, 작은 아이콘(시작·끝 점, ER 기호)과 화살촉은 반듯하게 |
 | ```` ```chart ```` (Vega-Lite JSON) | 막대·선·도넛·나란히(`hconcat`) | `bin/chart.mjs` — vega-lite → vega → SVG → resvg PNG 2배. `style: sketch` 면 rough.js 로 흔들리는 모양(단색 채움)·손그림 선. 크게 보기는 pane 크기로 다시 그린다 |
 | `![설명](/절대/경로.png)` 줄 | 그림(한 줄에 여러 개면 나란히), 영상은 프레임 6장 | `bin/convert.sh` — macOS `sips`, 영상은 `ffmpeg`. `~/.cache/claude-img` 에 둔다 |
-| Read 로 읽은 이미지 | 그 도구 줄 아래 | 〃 |
 
 그림 요소(kitty 그래픽)가 되는 터미널이 필요하다 — herdr 안이면 settings 의 env 에 `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1`. 못 그리면 코드 그대로 두고 아래에 이유를 흐리게 단다.
 
-herdr 데스크톱 앱 터미널(`HC_TERMINAL_ID` 가 있으면)은 아직 kitty 그래픽을 못 그린다(herdr-app #533·#302) — 그 안에선 그림 대신 `🖼 제목` 한 줄과 `그림 보기` 버튼을 두고, 그림은 `bin/panel.mjs` 가 `~/.config/herdr-app/pictures/` 에 복사한다. 버튼을 누르면 앱의 탭 줄 mod(`tabs-num`)가 Pictures 보기 창(dotfiles `herdr/app/mods/pictures`)을 터미널 위에 띄운다(새 그림은 목록에만 쌓인다) — ←/→ 넘기기, ⌘스크롤·핀치·+/− 확대, 끌어서 이동, Esc 닫기. 앱이 그림을 그리게 되면 이 길을 지운다.
+herdr 데스크톱 앱에서도 대화 안에 바로 그린다(0.1.21 에서 확인). 파일로 넘긴 그림은 빈 칸이 되어 다 base64 로 넘기고, Claude Code 가 한 답의 그림을 합쳐 2 MiB 까지만 받아서 `convert.sh` 가 한 장을 700KB 안으로 줄인다. 그래도 넘치면 넘친 그림만 글로 둔다.
+
+Read 로 읽은 이미지와 붙여넣은 이미지는 Claude Code 가 썸네일로 보여 준다(2.1.353+, fullscreen) — deck 은 손대지 않는다.
 
 ## 커밋 검문
 

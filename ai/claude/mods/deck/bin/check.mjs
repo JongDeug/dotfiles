@@ -1,7 +1,11 @@
 // node bin/check.mjs (npm ci 뒤) — 떼어 낸 글꼴로 그린 그림이 .ttc 로 그린 그림과 같은지, 손그림(다이어그램·차트)이 그려지는지, 한글 subgraph 가 안 합쳐지는지 본다.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import os from 'node:os'
+import path from 'node:path'
 
 import { THEMES, renderMermaidSVG } from 'beautiful-mermaid'
 
@@ -35,3 +39,12 @@ const hand = await renderChart(spec, { maxColumns: 60, cellAspect: 2.2, style: '
 assert.ok(hand.png.length > 1000 && hand.columns === clean.columns)
 assert.notEqual(hand.png, clean.png)
 console.log('ok')
+// 안 줄어드는 사진(1600² 잡음 BMP)도 convert.sh 를 거치면 한 장 몫(700KB) 안이다
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-check-'))
+const side = 1600, head = Buffer.alloc(54)
+head.write('BM'); head.writeUInt32LE(54 + side * side * 3, 2); head.writeUInt32LE(54, 10); head.writeUInt32LE(40, 14)
+head.writeInt32LE(side, 18); head.writeInt32LE(side, 22); head.writeUInt16LE(1, 26); head.writeUInt16LE(24, 28)
+fs.writeFileSync(`${tmp}/noise.bmp`, Buffer.concat([head, randomBytes(side * side * 3)]))
+const shrunk = JSON.parse(execFileSync('/bin/sh', [new URL('./convert.sh', import.meta.url).pathname, `${tmp}/cache`, `${tmp}/noise.bmp`], { encoding: 'utf8' }))
+assert.ok(fs.statSync(shrunk.file).size <= 700 * 1024 && shrunk.width > 0)
+fs.rmSync(tmp, { recursive: true })

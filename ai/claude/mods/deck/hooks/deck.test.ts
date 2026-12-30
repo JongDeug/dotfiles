@@ -19,6 +19,7 @@ function world(on: On, env: Record<string, string> = {}) {
     const stdout = script.endsWith('convert.sh') ? `{"path":"${argv[3]}","file":"/cache/a.png","width":800,"height":600}\n` : JSON.stringify({ results })
     return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
+  on('fs.read', () => ({ value: { base64: PNG } }))
   // 엔진이 그리는 글.
   on('ui.render', ($, e) => $.ui.resolve(e).Text({ children: [String((e.props as { text?: unknown }).text ?? '')] }))
   return calls
@@ -31,6 +32,8 @@ test('chart · mermaid · 이미지 블록은 처음엔 글, 렌더러가 답하
   // 그려진 뒤: 그림 세 장, 앞뒤 글은 그대로.
   const images = await ui.findAll({ type: 'Image' })
   expect(images.length).toBe(3)
+  // herdr 는 파일 그림을 빈 칸으로 둔다 — 셋 다 base64 로 넘긴다.
+  expect(images.map(i => (i.props.source as { png?: string }).png)).toEqual([PNG, PNG, PNG])
   expect((await ui.find({ text: /^앞$/ }))?.text).toBe('앞')
   expect((await ui.find({ text: /^끝$/ }))?.text).toBe('끝')
   expect(calls.filter(c => c.includes('mermaid.mjs')).length).toBe(1)
@@ -38,15 +41,24 @@ test('chart · mermaid · 이미지 블록은 처음엔 글, 렌더러가 답하
   expect(calls.filter(c => c.includes('convert.sh')).length).toBe(1)
 })
 
-test('herdr 앱 터미널(HC_TERMINAL_ID)에선 그림 대신 한 줄 — 그림은 panel.mjs 로 한 번만 보내고, 버튼은 다시 띄운다', async ($, on) => {
-  const calls = world(on, { HC_TERMINAL_ID: 't1' })
-  const text = ['앞', '![사진](/tmp/a.png)', '끝'].join('\n')
+test('한 답의 그림이 2 MiB 를 넘으면 넘친 그림만 글로 둔다 — 나머지는 그린다', async ($, on) => {
+  const big = PNG.slice(0, 92) + 'A'.repeat(1_199_908) // PNG 머리로 시작해야 엔진이 받는다
+  mock.clock(on, { now: 1_000_000 })
+  on('env.get', ($, e) => ({ value: e.name === 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES' ? '1' : undefined }))
+  on('fs.read', () => ({ value: { base64: big } }))
+  on('process.run', ($, e) => {
+    const paths = (e.argv as string[]).slice(3)
+    const stdout = (e.argv as string[])[1]?.endsWith('convert.sh')
+      ? paths.map(p => `{"path":"${p}","file":"/c${p}","width":800,"height":600}`).join('\n')
+      : JSON.stringify({ results: (JSON.parse(String(e.init?.stdin)).items as { key: string }[]).map(it => ({ key: it.key, png: PNG, columns: 40, rows: 10 })) })
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('ui.render', ($, e) => $.ui.resolve(e).Text({ children: [String((e.props as { text?: unknown }).text ?? '')] }))
+  const text = ['![하나](/tmp/1.png)', '![둘](/tmp/2.png)', '```mermaid', 'flowchart LR', '  A --> B', '```'].join('\n')
   const ui = await $.ui.mount({ plugin: 'deck', surface: 'terminal', component: 'AssistantMessage', props: props(text) })
-  await ui.find({ text: /🖼/ })
-  expect((await ui.findAll({ type: 'Image' })).length).toBe(0)
-  expect(calls.filter(c => c.endsWith('/bin/panel.mjs')).length).toBe(1)
-  await ui.press({ key: (await ui.find({ type: 'Button', text: /그림 보기/ }))!.key! })
-  expect(calls.filter(c => c.endsWith('/bin/panel.mjs')).length).toBe(2)
+  const sizes = (await ui.findAll({ type: 'Image' })).map(i => (i.props.source as { png: string }).png.length)
+  expect(sizes).toEqual([big.length, PNG.length])
+  expect(await ui.find({ text: /2 MiB/ })).toBeTruthy()
 })
 
 test('그림 밑 ▴ 접기는 그 그림만 한 줄로 접고 ▾ 펼치기로 되돌린다 — 다른 답의 같은 그림은 그대로', async ($, on) => {
@@ -62,18 +74,6 @@ test('그림 밑 ▴ 접기는 그 그림만 한 줄로 접고 ▾ 펼치기로 
   expect((await two.findAll({ type: 'Image' })).length).toBe(1)
   await one.press({ key: (await one.find({ type: 'Button', text: /펼치기/ }))!.key! })
   expect((await one.findAll({ type: 'Image' })).length).toBe(1)
-})
-
-test('Read 로 읽은 그림도 ▴ 접기 · ▾ 펼치기', async ($, on) => {
-  world(on)
-  const read = { tool_use_id: 't1', tool: 'Read', input: { file_path: '/tmp/a.png' }, isRunning: false, isErrored: false, isInterrupted: false } as never
-  const ui = await $.ui.mount({ plugin: 'deck', surface: 'terminal', component: 'ToolUse', requestId: 't1', props: read })
-  expect((await ui.findAll({ type: 'Image' })).length).toBe(1)
-  await ui.press({ key: (await ui.find({ type: 'Button', text: /접기/ }))!.key! })
-  expect((await ui.findAll({ type: 'Image' })).length).toBe(0)
-  expect((await ui.find({ type: 'Text', text: /^▸ / }))?.text).toBe('▸ a.png')
-  await ui.press({ key: (await ui.find({ type: 'Button', text: /펼치기/ }))!.key! })
-  expect((await ui.findAll({ type: 'Image' })).length).toBe(1)
 })
 
 test('렌더러가 어떤 블록의 결과를 빠뜨려도 다시 부르기를 되풀이하지 않는다 — 못 그림으로 남긴다', async ($, on) => {

@@ -26,6 +26,11 @@ for p in "$@"; do
     else sips -s format png "$p" --out "$out" >/dev/null 2>&1; fi
   fi
   if [ ! -f "$out" ]; then printf '{"path":"%s","error":"PNG 로 못 바꿨다 (영상이면 ffmpeg 필요)"}\n' "$esc"; continue; fi
+  # 한 답의 그림은 다 합쳐 2 MiB 까지다(register.tsx 의 TREE_BYTES) — 하나를 700KB 안으로 줄여 사진 두 장은 들어가게.
+  for z in 1200 900 700 480; do
+    [ "$(stat -f %z "$out")" -le 716800 ] && break
+    sips -s format png -Z "$z" "$out" --out "$out" >/dev/null 2>&1
+  done
   w=$(sips -g pixelWidth "$out" 2>/dev/null | awk '/pixelWidth/{print $2}')
   h=$(sips -g pixelHeight "$out" 2>/dev/null | awk '/pixelHeight/{print $2}')
   printf '{"path":"%s","file":"%s","width":%s,"height":%s}\n' "$esc" "$out" "${w:-0}" "${h:-0}"

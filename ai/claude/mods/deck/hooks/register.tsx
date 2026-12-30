@@ -2,7 +2,7 @@ import type { EngineInterface, RenderElement, Register } from 'claude-code'
 
 import { helpText } from './help'
 import { commitProblems, isTeamRepo, readCommit, type Repo } from './commit'
-import { gridFor, isImagePath } from './images'
+import { gridFor } from './images'
 import { pickMode, type Mode } from './parse'
 import { C, herdrTheme, setTheme, soft } from './theme'
 import { splitAll } from './blocks'
@@ -140,14 +140,17 @@ async function start($: EngineInterface): Promise<void> {
 
 // 명령: /deck:help · pin · config · sync 는 commands/*.md 가 이름을 내고(엔진이 deck: 을 붙인다) 아래 command.run 훅이 답한다.
 
-// ── 그림: 답 속 ```mermaid · ```chart · 이미지 줄, Read 로 읽은 이미지 ─────────────
+// ── 그림: 답 속 ```mermaid · ```chart · 이미지 줄 ─────────────────────────────
 // 그리기는 node(bin/*.mjs)·sh(bin/convert.sh)가 하고, 여기선 쌓아 두었다가 한 번에 넘긴다.
 // session.start 에 기대지 않는다 — 쌓을 때마다 그리기를 깨우고, 끝나면 그 사이 쌓인 것을 한 번 더.
 type Png = { png: string; columns: number; rows: number }
 type Failed = { error: string }
-type ImageFile = { file: string; width: number; height: number }
+type ImageFile = { png: string; width: number; height: number }
 type MermaidJob = { key: string; source: string; kind: 'png' | 'text'; maxColumns: number }
 type ChartJob = { key: string; spec: string; maxColumns: number; maxRows?: number }
+
+// 엔진은 한 답(트리)의 그림이 합쳐 2 MiB 를 넘으면 트리를 통째로 거부한다 — 그림 하나 때문에 다 글이 된다. base64 길이로 넉넉히 센다.
+const TREE_BYTES = 2_097_152
 
 const pic = { cellAspect: 2.2, maxRows: 30, scale: 1, style: 'clean', mode: 'auto' }
 let picMode: Mode | undefined
@@ -164,7 +167,7 @@ const PICTURE_PROMPT = [
   'This terminal draws pictures in your replies; use them when a picture is clearer than text.',
   '- Diagrams: a ```mermaid block at the top level of the reply (not inside a list) for a flow, sequence, state machine or entity model. Keep it small: about 12 nodes, short one-line labels (no <br/>). Node ids in ASCII; labels may be Korean.',
   '- Charts: a ```chart block holding a Vega-Lite JSON spec for numbers that read better as a chart (a comparison, a trend, a breakdown). Put the data inline under "data": {"values": [...]}; leave out width, height and colors (they are fitted to the terminal); add a short "title"; labels may be Korean. Keep a table of the key numbers in text too if the user needs exact values. Two charts side by side: {"hconcat": [spec1, spec2]}; a pie or donut: mark "arc" with a theta encoding.',
-  '- Images: `![short description](/absolute/path.png)` on a line of its own. Several on one line separated by spaces sit side by side. A video path (`.mp4` …) shows six frames spread over the video. Reading an image file with the Read tool also shows it under the tool call.',
+  '- Images: `![short description](/absolute/path.png)` on a line of its own. Several on one line separated by spaces sit side by side. A video path (`.mp4` …) shows six frames spread over the video.',
 ].join('\n')
 
 async function modeOf($: EngineInterface): Promise<Mode> {
@@ -251,12 +254,13 @@ async function drainConvert($: EngineInterface): Promise<void> {
     const { stdout } = await $.process.run(['/bin/sh', `${$.plugin.root}/bin/convert.sh`, cacheDir, ...paths], { timeoutMs: 60_000 })
     for (const line of stdout.split('\n')) {
       if (!line.startsWith('{')) continue
-      const { path, ...rest } = JSON.parse(line) as { path: string } & (ImageFile | Failed)
-      converted.set(path, rest)
+      const { path, ...d } = JSON.parse(line) as { path: string } & ({ file: string; width: number; height: number } | Failed)
+      // herdr 는 파일로 넘긴 그림을 빈 칸으로 둔다 — 읽어서 base64 로.
+      converted.set(path, 'error' in d ? d : { png: (await $.fs.read(d.file, { as: 'bytes' })).base64, width: d.width, height: d.height })
     }
     for (const p of paths) if (!converted.has(p)) converted.set(p, { error: '변환 결과가 없다' })
   } catch (error) {
-    for (const p of paths) converted.set(p, { error: String(error) })
+    for (const p of paths) if (!converted.has(p)) converted.set(p, { error: String(error) })
   } finally {
     picBusy.convert = false
   }
@@ -303,26 +307,6 @@ const chartTitle = (spec: string): string => {
   }
 }
 
-// herdr 데스크톱 앱 터미널(HC_TERMINAL_ID)은 Kitty 그림을 아직 못 그린다(herdr-app #533·#302) — 그림은 앱의
-// Pictures 보기 창으로 보내고(bin/panel.mjs) 터미널엔 한 줄만. TODO: 앱이 그림을 그리게 되면(#793) 이 길을 지운다.
-type PanelSrc = { png: string } | { file: string }
-const sentToPanel = new Set<string>()
-const inHerdrApp = async ($: EngineInterface) => Boolean(await $.env.get('HC_TERMINAL_ID'))
-function toPanel($: EngineInterface, title: string, src: PanelSrc, show = false): void {
-  void $.process.run(['node', `${$.plugin.root}/bin/panel.mjs`], { stdin: JSON.stringify({ title, ...src, show }), timeoutMs: 15_000 }).catch(() => {})
-}
-// 처음 그릴 때 한 번 목록에만 보내고(창은 안 연다), 버튼을 눌러야 터미널 위에 보기 창을 띄워 그 그림을 보인다.
-function panelLine($: EngineInterface, ui: { Box: any; Button: any; Text: any }, id: string, title: string, src: PanelSrc): RenderElement {
-  if (!sentToPanel.has(id)) { sentToPanel.add(id); toPanel($, title, src) }
-  const { Box, Button, Text } = ui
-  return (
-    <Box flexDirection="row" columnGap={2}>
-      <Text dimColor wrap="truncate-end">🖼 {title}</Text>
-      <Button key={`panel-${id}`.slice(0, 64)} plain dimColor onPress={() => toPanel($, title, src, true)}>그림 보기</Button>
-    </Box>
-  )
-}
-
 // 크게 보기 pane 하나 — 무엇을 띄웠느냐에 따라 그린다.
 const VIEW = 'deck-view'
 type Viewing = { kind: 'png'; title: string; png: Png } | { kind: 'chart'; title: string; spec: string } | { kind: 'file'; title: string; img: ImageFile }
@@ -345,8 +329,7 @@ async function savePng($: EngineInterface, png: string, title: string): Promise<
   $.ui.toast(exitCode === 0 ? `저장했다: ${file}` : '저장하지 못했다')
 }
 
-// 접은 그림 — 그림 밑 ▴ 접기로 한 줄이 되고 ▾ 펼치기로 돌아온다. 키는 답(메시지 id)·블록 순서, Read 그림은 tool_use_id 라
-// 같은 그림이 다른 답에 또 나와도 따로 접힌다. 모듈 변수라 리로드하면 다 펼쳐진다.
+// 접은 그림 — 그림 밑 ▴ 접기로 한 줄이 되고 ▾ 펼치기로 돌아온다. 키는 답(메시지 id)·블록 순서라 같은 그림이 다른 답에 또 나와도 따로 접힌다. 모듈 변수라 리로드하면 다 펼쳐진다.
 const folded = new Set<string>()
 function toggleFold($: EngineInterface, key: string): void {
   if (!folded.delete(key)) folded.add(key)
@@ -462,7 +445,6 @@ export const register: Register = (on, options) => {
     const blocks = splitAll(e.props.text)
     if (!blocks.some(b => b.kind !== 'text')) return next(e)
     const mode = await modeOf($)
-    const panel = await inHerdrApp($)
     const { Box, Button, Image, Text } = $.ui.resolve(e)
     // 왼쪽 2칸 거터(⏺)와 마지막 빈 칸을 뺀 폭.
     const width = Math.max(20, (e.viewport?.columns ?? 80) - 3)
@@ -474,6 +456,17 @@ export const register: Register = (on, options) => {
       rows.push(isFirst ? drawn : <Box flexDirection="row"><Box width={2} flexShrink={0} /><Box flexDirection="column" flexGrow={1} flexShrink={1}>{drawn}</Box></Box>)
     }
     const failed = (what: string, error: string) => rows.push(<Box paddingLeft={2}><Text dimColor>{what} 그리지 못했다: {error}</Text></Box>)
+    let bytes = 0
+    const fits = (...pngs: string[]) => {
+      const more = pngs.reduce((sum, p) => sum + p.length, 0)
+      if (bytes + more > TREE_BYTES) return false
+      bytes += more
+      return true
+    }
+    const tooBig = async (raw: string) => {
+      await asText(raw)
+      rows.push(<Box paddingLeft={2}><Text dimColor>한 답에 그릴 수 있는 크기(2 MiB)를 넘어 글로 둔다</Text></Box>)
+    }
     const picture = (body: RenderElement) =>
       rows.push(
         <Box flexDirection="row" marginTop={1}>
@@ -509,7 +502,7 @@ export const register: Register = (on, options) => {
           await asText(b.raw)
           if (d) failed('다이어그램을', d.error)
         } else if ('text' in d) picture(<Text wrap="truncate-end">{d.text}</Text>)
-        else if (panel) picture(panelLine($, { Box, Button, Text }, `${d.png.length}:${d.png.slice(-24)}`, `다이어그램 · ${b.source.trim().split('\n')[0] ?? 'mermaid'}`, { png: d.png }))
+        else if (!fits(d.png)) await tooBig(b.raw)
         else {
           const title = b.source.trim().split('\n')[0] ?? 'mermaid'
           const scope = `deck-m-${n}-${d.png.length}`.slice(0, 64)
@@ -525,7 +518,7 @@ export const register: Register = (on, options) => {
         if (!d || 'error' in d) {
           await asText(b.raw)
           if (d) failed('차트를', d.error)
-        } else if (panel) picture(panelLine($, { Box, Button, Text }, `${d.png.length}:${d.png.slice(-24)}`, `차트 · ${chartTitle(b.spec)}`, { png: d.png }))
+        } else if (!fits(d.png)) await tooBig(b.raw)
         else {
           const title = chartTitle(b.spec)
           const spec = b.spec
@@ -544,9 +537,8 @@ export const register: Register = (on, options) => {
         // 한 줄의 그림이 다 준비돼야 그린다 — 그 전엔 원래 글(이미지 문법)로 둔다.
         const imgs = b.pictures.map(p => imageOf($, p.path))
         if (!imgs.every(i => i && !('error' in i))) await asText(b.raw)
-        else if (panel) {
-          b.pictures.forEach((p, i) => picture(panelLine($, { Box, Button, Text }, (imgs[i] as ImageFile).file, p.alt || (p.path.split('/').pop() ?? p.path), { file: (imgs[i] as ImageFile).file })))
-        } else {
+        else if (!fits(...imgs.map(i => (i as ImageFile).png))) await tooBig(b.raw)
+        else {
           // 여러 장이면 폭을 나눠 나란히. 각 그림 밑에 설명.
           const gap = 2
           const each = Math.floor((Math.min(100, width) - gap * (b.pictures.length - 1)) / b.pictures.length)
@@ -556,11 +548,10 @@ export const register: Register = (on, options) => {
                 const img = imgs[i] as ImageFile
                 const grid = gridFor(img.width, img.height, each, pic.maxRows, pic.cellAspect)
                 const title = p.alt || (p.path.split('/').pop() ?? p.path)
-                // 같은 그림이 대화에 두 번 나와도 함께 밝아질 뿐이라 캐시 파일 이름으로 묶는다.
-                const scope = `deck-i-${img.file.split('/').pop() ?? i}`.slice(0, 64)
+                const scope = `deck-i-${n}-${i}-${img.png.length}`.slice(0, 64)
                 return (
                   <Box flexDirection="column" hover={{ scope }}>
-                    <Image source={{ file: img.file, format: 'png' }} columns={grid.columns} rows={grid.rows} alt={`[이미지: ${title}]`} />
+                    <Image source={{ png: img.png }} columns={grid.columns} rows={grid.rows} alt={`[이미지: ${title}]`} />
                     {under(scope, title, fk, [<Button key={`${scope}-big`} plain dimColor onPress={() => void openView($, { kind: 'file', title, img })}>⤢ 크게 보기</Button>])}
                   </Box>
                 )
@@ -572,48 +563,6 @@ export const register: Register = (on, options) => {
       isFirst = false
     }
     return <Box flexDirection="column">{rows}</Box>
-  })
-
-  // Read 로 이미지를 읽은 줄 아래에 그 그림.
-  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
-    if (e.surface !== 'terminal' || e.props.tool !== 'Read' || e.props.isRunning || e.props.isErrored) return next(e)
-    const path = (e.props.input as { file_path?: unknown } | null)?.file_path
-    if (!isImagePath(path)) return next(e)
-    const row = await next(e)
-    const img = imageOf($, path)
-    if (!img || 'error' in img) return row
-    const { Box, Button, Image, Text } = $.ui.resolve(e)
-    const grid = gridFor(img.width, img.height, Math.min(100, (e.viewport?.columns ?? 80) - 6), pic.maxRows, pic.cellAspect)
-    const title = path.split('/').pop() ?? path
-    if (await inHerdrApp($)) return <Box flexDirection="column">{row}<Box paddingLeft={5}>{panelLine($, { Box, Button, Text }, img.file, title, { file: img.file })}</Box></Box>
-    const fk = e.requestId // tool_use_id — 같은 파일을 두 번 읽어도 따로 접힌다
-    if (folded.has(fk)) {
-      return (
-        <Box flexDirection="column">
-          {row}
-          <Box paddingLeft={5} flexDirection="row" columnGap={2}>
-            <Text dimColor wrap="truncate-end">▸ {title}</Text>
-            <Button key={`fold-${fk}`} plain dimColor onPress={() => toggleFold($, fk)}>▾ 펼치기</Button>
-          </Box>
-        </Box>
-      )
-    }
-    const scope = `deck-r-${img.file.split('/').pop() ?? ''}`.slice(0, 64)
-    return (
-      <Box flexDirection="column">
-        {row}
-        <Box paddingLeft={5} flexDirection="column" hover={{ scope }}>
-          <Image source={{ file: img.file, format: 'png' }} columns={grid.columns} rows={grid.rows} alt={`[이미지: ${path}]`} />
-          <Box flexDirection="row" columnGap={2}>
-            <Text dimColor wrap="truncate-end">{title}</Text>
-            <Box display="none" columnGap={2} hover={{ display: 'flex', scope }}>
-              <Button key={`${scope}-big`} plain dimColor onPress={() => void openView($, { kind: 'file', title, img })}>⤢ 크게 보기</Button>
-              <Button key={`${scope}-fold`} plain dimColor onPress={() => toggleFold($, fk)}>▴ 접기</Button>
-            </Box>
-          </Box>
-        </Box>
-      </Box>
-    )
   })
 
   // 크게 보기: 위에 제목 줄, 아래 그림을 pane 에 꽉 차게.
@@ -629,7 +578,7 @@ export const register: Register = (on, options) => {
     let save: string | null = null
     if (v.kind === 'file') {
       const grid = gridFor(v.img.width, v.img.height, cols, room, pic.cellAspect)
-      body = <Image source={{ file: v.img.file, format: 'png' }} columns={grid.columns} rows={grid.rows} alt={v.title} />
+      body = <Image source={{ png: v.img.png }} columns={grid.columns} rows={grid.rows} alt={v.title} />
       meta = `${v.img.width}×${v.img.height}`
     } else if (v.kind === 'png') {
       // 이미 그린 PNG 를 키워 보인다(1행 40px 로 그려 두어 세 배까지 선명하다).
