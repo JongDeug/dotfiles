@@ -9,8 +9,8 @@ description: >
   - "MR 본문 써줘", "MR 설명 좀 채워줘"
   - "이 작업 노션에 있어?", "노션에 작업 만들어줘", "작업 시작하자", "노션에 MR 링크 달아줘"
   - "이 작업 시작부터 끝까지", "작업 흘려줘"
-  브랜치 컨벤션(feature/*, fix/* ← develop)·MR 템플릿·노션 DB 좌표는 이 스킬이 갖고 있고,
-  노션 본문 양식은 notion-ticket 스킬이, 커밋 메시지 문안은 git-commit 스킬이 갖고 있다.
+  브랜치 컨벤션(feature/*, fix/* ← develop)·MR 템플릿은 이 스킬이 갖고 있고,
+  노션 티켓(DB 좌표·중복 검사·본문 양식)은 notion-ticket 스킬이, 커밋 메시지 문안은 git-commit 스킬이 갖고 있다.
   예전 회사의 rc/hotfix 배포 플로우를 묻는 거면 git-flow 스킬이다.
 owner: jongdeug
 ---
@@ -19,9 +19,7 @@ owner: jongdeug
 
 | 항목 | 값 |
 |---|---|
-| 노션 DB | 업무 관리 / 작업 관리 — `collection://f3d9059c-1010-46c8-a8ce-5f7656ab3ecc` |
-| 내 노션 user id | `3cdd872b-594c-81fe-b8f8-00022b0f4102` |
-| 백볼트(위키) | 레포와 같은 부모 디렉터리의 `backend-llm-wiki`. 규칙은 그 레포의 `REPO-CLAUDE.md` |
+| 백볼트(위키) | 레포와 같은 부모 디렉터리의 `llm-wiki`(12-17 통합). 규칙은 그 레포의 `CLAUDE.md` |
 | 분기 기준 | 항상 `origin/develop` (`main`/`master` 아님) |
 | 브랜치 | 기능은 `feature/{kebab-case}`, 수정은 `fix/{kebab-case}` |
 | MR 타겟 | `develop` |
@@ -53,18 +51,10 @@ owner: jongdeug
 
 ### 0. 노션 — 티켓을 만들지부터 정한다
 
-먼저 이미 있는지 본다.
+찾기·만들기는 **`notion-ticket` 스킬**로 한다(중복 검사 → 허브 규칙 → 본문 같이 다듬기).
+여기서 정하는 건 두 가지뿐이다.
 
-```
-mcp__notion__notion-query-data-sources  mode: sql
-  SELECT "작업 이름", "상태", "유형", url
-  FROM "collection://f3d9059c-1010-46c8-a8ce-5f7656ab3ecc"
-  ORDER BY createdTime DESC LIMIT 30
-```
-
-제목이 안 겹쳐도 같은 일일 수 있다. 최근 30건을 훑어서 **내용으로** 판단한다.
-
-- **있으면** — url 을 들고 간다. `상태`가 `시작 전`이면 `진행 중`으로 올린다.
+- **이미 있으면** — url 을 들고 간다. `상태`가 `시작 전`이면 `진행 중`으로 올린다.
 - **없으면** — 아래 기준으로 만들지 정한다.
 
 | 만든다 | 만들지 않는다 |
@@ -73,24 +63,7 @@ mcp__notion__notion-query-data-sources  mode: sql
 | 사용자가 "작업"으로 지시한 것 | 조사·질문에 답하기만 하고 끝나는 것 |
 | 여러 세션에 걸칠 만한 것 | 곁가지로 튀어나온 즉흥 수정 |
 
-애매하면 만드는 쪽이 아니라 **묻는 쪽**이다. 만들기 전에 한 줄로 확인받는다.
-
-```
-mcp__notion__notion-create-pages
-  parent: { data_source_id: "f3d9059c-1010-46c8-a8ce-5f7656ab3ecc" }
-  properties:
-    작업 이름: "<작업 이름>"
-    상태: "진행 중"                    # 시작 전 / 진행 중 / 완료 / 보류
-    유형: "개선"                       # 필수 / 개선 — 최상위 작업에만
-    담당자: ["3cdd872b-594c-81fe-b8f8-00022b0f4102"]
-    시작일: "<오늘>"
-```
-
-본문 양식은 **`notion-ticket` 스킬**이 갖고 있다 — 「🎯 무엇을」 + 「📐 계약」 두 블록이고,
-진행 중에만 의미 있는 것(MR·체크리스트·실측)은 하위 페이지로 내린다. 티켓을 만들거나 본문을
-정리할 때 그 스킬을 부른다. 계약이 아직 없으면 「🎯 무엇을」만 쓰고 비워 둔다.
-
-`상위 작업`·`프로젝트` 릴레이션이 걸릴 자리가 보이면 걸어둔다. 나중에 추적이 된다.
+애매하면 만드는 쪽이 아니라 **묻는 쪽**이다. 만들기로 했으면 `notion-ticket` 스킬로 넘긴다.
 
 ### 1. 위키 조회 — Query-before-code
 
@@ -99,7 +72,7 @@ mcp__notion__notion-create-pages
 - 새 기능, 구조 변경, 다른 서비스와의 연계, 원인 불명 버그 → **읽는다**
 - 오타·한 줄 픽스·설정 손질 → 생략
 
-읽는 순서: `../backend-llm-wiki/wiki/index.md` 에서 관련 페이지를 찾고,
+읽는 순서: `~/Documents/m1ucs/llm-wiki/wiki/index.md` 에서 관련 페이지를 찾고,
 `decisions/`(왜 이렇게 했는가) → `guides/`(절차·함정) → 해당 서비스 허브.
 백볼트에 `wiki-query` 스킬이 있으면 그걸 쓴다.
 
