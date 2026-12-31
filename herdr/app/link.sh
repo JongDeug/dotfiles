@@ -29,5 +29,12 @@ for f in "$SRC"/themes/*.json; do link "$f" "$APP/themes/$(basename "$f")"; done
 link "$(dirname "$SRC")/core" "$HOME/.config/herdr-core"
 mkdir -p "$HOME/.local/bin" && link "$SRC/bin/herdr-open" "$HOME/.local/bin/herdr-open"
 link "$(dirname "$SRC")/boss/herdr-boss" "$HOME/.local/bin/herdr-boss"
+THINGS="$HOME/Documents/m1ucs/herdr-map/map/things" GLASS="$HOME/.local/bin/herdr-glass" # Architecture 모형의 물건 그림과 3D 창
+if [ -d "$THINGS" ]; then
+  link "$THINGS" "$APP/things" # 앱은 제 폴더 아래 그림만 읽는다
+  if [ "$SRC/bin/herdr-glass.swift" -nt "$GLASS" ] && command -v swiftc >/dev/null; then # 소스가 바뀌었으면 다시 짓고, 떠 있던 옛 창은 내린다
+    swiftc -O -o "$GLASS.new" "$SRC/bin/herdr-glass.swift" && mv -f "$GLASS.new" "$GLASS" && { pkill -x herdr-glass || :; }
+  fi
+fi
 echo "linked: $(ls "$SRC/mods" | tr '\n' ' ')layouts themes keys.json programs.json settings.json herdr-core"
 [ -s "$APP/machine-name" ] || echo "name this Mac in the sidebar: echo <work|personal> > $APP/machine-name"
