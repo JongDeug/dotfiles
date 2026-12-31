@@ -1,1 +1,1 @@
-{ "place": "none", "title": "구조도", "overlay": { "kind": "dialog", "frame": "none", "width": 1, "height": 1 } }
+{ "place": "none", "title": "Architecture", "overlay": { "kind": "window", "frame": "none", "width": 1, "height": 1 } }
