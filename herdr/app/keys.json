@@ -52,15 +52,6 @@
     "cmd-7": "tab.select:7",
     "cmd-8": "tab.select:8",
     "cmd-9": "tab.select:9",
-    "ctrl-1": "queue.go1",
-    "ctrl-2": "queue.go2",
-    "ctrl-3": "queue.go3",
-    "ctrl-4": "queue.space4",
-    "ctrl-5": "queue.space5",
-    "ctrl-6": "queue.space6",
-    "ctrl-7": "queue.space7",
-    "ctrl-8": "queue.space8",
-    "ctrl-9": "queue.space9",
     "ctrl-space": "mod.open:prefix"
   },
   "terminal": {
@@ -78,15 +69,6 @@
   },
   "layout:boss": {
     "ctrl--": "boss.map",
-    "ctrl-0": "boss.home",
-    "ctrl-1": "boss.space1",
-    "ctrl-2": "boss.space2",
-    "ctrl-3": "boss.space3",
-    "ctrl-4": "boss.space4",
-    "ctrl-5": "boss.space5",
-    "ctrl-6": "boss.space6",
-    "ctrl-7": "boss.space7",
-    "ctrl-8": "boss.space8",
-    "ctrl-9": "boss.space9"
+    "ctrl-0": "boss.home"
   }
 }

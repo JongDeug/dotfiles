@@ -20,6 +20,7 @@ own() { # a file the app writes itself: a running app recreates it at once, so b
 }
 
 for m in "$SRC"/mods/*/; do m=${m%/}; link "$m" "$APP/mods/$(basename "$m")"; done
+for l in "$APP"/mods/*; do case "$(readlink "$l")" in "$SRC"/mods/*) [ -e "$l" ] || rm "$l";; esac; done # 여기서 지운 mod 의 끊긴 링크
 link "$SRC/layouts" "$APP/layouts"
 own "$SRC/keys.json" "$APP/keys.json"
 own "$SRC/programs.json" "$APP/programs.json"

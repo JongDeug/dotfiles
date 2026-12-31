@@ -23,21 +23,6 @@ const inTab = (tab) => panes().filter((p) => p.tab === tab).sort((a, b) => !a.te
 const worktree = (action, w, h) => (f) =>
   openOverlay({ mod: "worktree", kind: "dialog", width: w, height: h, props: { space: f?.space, folder: f?.cwd, action } });
 
-// Decision Queue (the queue mod draws it, ctrl-1..3 jumps). prefix q then 1-3 puts the focused terminal in that slot
-// (its holder takes this terminal's old slot, else leaves), q again takes the lowest free slot or leaves, x leaves.
-// Slots never shift, so ctrl-N keeps going to the same session.
-const queueSlots = () => terminals().filter((t) => t.state === "live")
-  .map((t) => [t.address, Number.parseInt(t.labels?.["deck.q"], 10)]).filter(([, n]) => n > 0);
-function enqueue(f, n) {
-  if (!f?.terminal) return;
-  const slots = queueSlots(), mine = slots.find(([a]) => a === f.terminal)?.[1];
-  if (n === 0 || (n === undefined && mine)) return mine && exec("hc", ["label", f.terminal, "deck.q="]);
-  n ??= [1, 2, 3].find((k) => !slots.some(([, s]) => s === k));
-  if (!n) return notify({ title: "Decision Queue가 꽉 찼다 (3/3)", level: "warning" });
-  for (const [a, s] of slots) if (s === n && a !== f.terminal) exec("hc", ["label", a, mine ? `deck.q=${mine}` : "deck.q="]);
-  exec("hc", ["label", f.terminal, `deck.q=${n}`]);
-}
-
 // Every pane of this tab gets the same share of its split, like vim's ctrl-w = (the TUI's prefix space was layouts.cycle).
 // layout.resize takes pane ids since 0.1.14, undocumented (herdrdev/herdr-app#117; pane.equalize is PR #666).
 // TODO: a split inside a split keeps its share (it has no id); pane.equalize from #666 covers it once merged.
@@ -67,7 +52,7 @@ function find(node, id) {
   for (const c of node.children ?? []) { const hit = find(c, id); if (hit) return hit; }
   return null;
 }
-// Right panel child (files-md, changes, git-graph, ...): show it, or hide the panel when it's already shown.
+// Right panel child (files, changes, git-graph, ...): show it, or hide the panel when it's already shown.
 function panel(id) {
   const root = layout(), p = find(root, "panel"), body = find(root, "panel-body");
   if (!find(root, id)) return notify({ title: `이 레이아웃엔 ${id} 패널이 없다`, level: "warning" });
@@ -141,7 +126,6 @@ const GROUPS = [
   ]],
   ["Agent", [
     ["a", "new agent", (f) => run("tab.new", { argv: ["claude"], folder: f?.cwd ?? undefined })],
-    ["q", "queue 1-3", null], // picks a slot: the popup stays for one more key
     ["w", "switcher", () => run("mod.open", { name: "picker" })],
     [":", "commands", () => run("app.palette")],
     ["shift-c", "repo → pane", (_f, self) => popup('d=$(_pick_dir) && herdr-app do terminal.open --folder "$d" --place right >/dev/null', self), true],
@@ -202,12 +186,6 @@ export default class Prefix extends View {
         if (/^(shift|ctrl|alt|cmd)$/.test(e.key)) return; // a lone modifier: keep waiting
         const f = this.f;
         const id = props().overlay;
-        if (this.mode === "q") {
-          closeOverlay(id);
-          const k = [e.keystroke, e.key_char, JAMO[e.key_char]].find((x) => /^[0-3qx]$/.test(x ?? ""));
-          if (k) enqueue(f, k === "q" ? undefined : k === "x" ? 0 : Number(k));
-          return;
-        }
         if (this.tab || this.space) {
           // ⇧ may still be down from ⇧N, so ⇧3 counts as 3.
           const k = (ALIAS[e.keystroke] ?? e.keystroke).replace("shift-", ""), n = Number(k) - 1;
@@ -227,8 +205,6 @@ export default class Prefix extends View {
         const n = /^shift-([1-9])$/.exec(b?.[0] ?? "")?.[1];
         if (n) { this.space = spaceAt(Number(n)); if (this.space) cx.notify(); else closeOverlay(id); return; }
         if (b?.[0] === "s") { this.tab = { id: f?.tab }; cx.notify(); return; }
-        // q, s and ⇧N pick with more keys (their action is null).
-        if (b && !b[2]) { this.mode = b[0]; cx.notify(); return; }
         if (b?.[3]) {
           cx.spawn(async () => { try { await b[2](f, id); } finally { closeOverlay(id); } });
           return;
@@ -247,22 +223,6 @@ export default class Prefix extends View {
         .child(h_flex().flex_wrap().gap(4).children([
           ...picks.slice(0, 9).map((name, i) => chip([`${i + 1}`, name])),
           ...(this.space ? [chip(["Enter", this.tab ? "tab" : "space"])] : []),
-        ]));
-    }
-    if (this.mode === "q") {
-      const slots = queueSlots();
-      const who = (n) => {
-        const a = slots.find(([, s]) => s === n)?.[0];
-        if (!a) return "empty";
-        if (a === this.f?.terminal) return "here";
-        return paneName(panes().find((p) => p.terminal === a) ?? { terminal: a });
-      };
-      return base
-        .child(h_flex().justify_between()
-          .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Decision Queue"))
-          .child(div().text_color(t.dim).child("Esc")))
-        .child(h_flex().flex_wrap().gap(4).children([
-          ...[1, 2, 3].map((n) => chip([`${n}`, who(n)])), chip(["q", "auto"]), chip(["x", "leave"]),
         ]));
     }
     return base

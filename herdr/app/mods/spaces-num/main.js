@@ -314,7 +314,7 @@ export default class Spaces extends View {
     const rows = this.ordered();
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
-    // Number spaces in the order shown; prefix ⇧N and ctrl-N select through shared "spaces.order".
+    // Number spaces in the order shown; prefix ⇧N selects through shared "spaces.order".
     const ids = [null, ...remote].flatMap(m => rows.filter(r => (r.w.machine ?? null) === m && r.w.name !== "관제")).map(r => r.w.id); // 관제는 번호 없이(boss 레이아웃의 ⌃0)
     this.num = new Map(ids.map((id, n) => [id, n + 1]));
     if (JSON.stringify(shared("spaces.order")) !== JSON.stringify(ids)) setShared("spaces.order", ids);

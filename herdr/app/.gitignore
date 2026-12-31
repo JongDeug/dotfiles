@@ -5,8 +5,6 @@ mods/*/*.d.ts
 layouts/*
 !layouts/boss.json
 !layouts/main-num.json
-!layouts/jongdeug.json
-!layouts/jongdeug-ide.json
 !layouts/herdr-zed.json
 !layouts/herdr-zed.svg
 # From dantech99/herdr-zed-layout: no license upstream, so they stay local (not in this public repo). zed-link is mine.

@@ -1,10 +1,10 @@
 // 관제 레이아웃(layouts/boss.json)의 모든 면. props.role 로 갈린다.
-//   bar   위 띠: 탭. 관제에선 비운다. 늘 떠 있어서 단축키(boss.home, boss.map, boss.space1..9), 요약 부르기, 사용률 재기도 맡는다.
+//   bar   위 띠: 탭. 관제에선 비운다. 늘 떠 있어서 단축키(boss.home, boss.map), 요약 부르기, 사용률 재기도 맡는다.
 //   top   왼쪽 목록 위의 빈 띠(창 단추 자리)
 //   side  왼쪽 목록: 컴퓨터 > 워크스페이스 > 탭(왼쪽 기둥) > 칸, 맨 아래에 관제로 가는 줄
 //   col   관제 워크스페이스의 칸 하나 = 컴퓨터 하나 (props.machine, null = 이 맥). 맨 위에 CPU · GPU · 메모리
 //   head  칸마다 붙는 머리줄. 컴퓨터 칸이면 새로고침 버튼
-// 번호는 자리다: 워크스페이스 · 탭 · 칸을 붙여 쓴다(312 = ⌃3 의 첫 탭, 둘째 칸). 터미널이 하나뿐인 탭은 칸을 뺀다(12). prefix ⇧3 1 2 로 간다. herdr-boss 의 code 와 같은 규칙이어야 한다. Coordinator 는 0(herdr-boss go 0, ⌃0)이지만 화면엔 적지 않는다.
+// 번호는 자리다: 워크스페이스 · 탭 · 칸을 붙여 쓴다(312 = 워크스페이스 3 의 첫 탭, 둘째 칸). 터미널이 하나뿐인 탭은 칸을 뺀다(12). prefix ⇧3 1 2 로 간다. herdr-boss 의 code 와 같은 규칙이어야 한다. Coordinator 는 0(herdr-boss go 0, ⌃0)이지만 화면엔 적지 않는다.
 // 요약은 herdr/boss/herdr-boss 가 터미널 라벨 boss.* 에 적는다. 라임은 "내 차례"에만 쓴다.
 
 import { View, div, svg } from "gpui-kit";
@@ -101,9 +101,6 @@ export default class Boss extends View {
         const c = await nextCommand();
         if (c === "home") this.home();
         if (c === "map") shared("map.open") ? run("map.leave") : run("mod.open", { name: "map" }); // 구조도는 스스로 닫아야 커서가 터미널로 돌아온다
-        const n = /^space(\d)$/.exec(c)?.[1];
-        const s = n && groups().flatMap((g) => g.spaces).find((x) => x.n === Number(n));
-        if (s) run("space.select", { id: s.id });
       }
     });
   }
@@ -206,7 +203,7 @@ export default class Boss extends View {
     const space = (s, i) => v_flex().flex_none().pt(3).pb(3).when(i > 0, (el) => el.border_t(1).border_color(t.input))
       .child(h_flex().id(`sp-${s.id}`).h(26).mx(-7).px(7).gap(7).flex_none().items_center().rounded(7).hover((x) => x.bg(t.hover)).on_click(() => run("space.select", { id: s.id }))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "space", target: { id: s.id } } }); })
-        .child(keycap(t, `⌃${s.n}`)).child(div().flex_1().min_w(0).truncate().text_size(12.5).font_semibold().text_color(t.foreground).child(s.name)))
+        .child(keycap(t, `⇧${s.n}`)).child(div().flex_1().min_w(0).truncate().text_size(12.5).font_semibold().text_color(t.foreground).child(s.name)))
       .children(tabsOf(s, list).map((c) => h_flex().flex_none().items_start().gap(4).py(2).border_t(1).border_color(t.border)
         .child(div().id(`tb-${c.id}`).w(58).flex_none().pt(3).text_size(11.5).font_medium().text_color(t.muted).hover((x) => x.text_color(t.foreground)).on_click(() => run("tab.select", { id: c.id })).child(words(c.name)))
         .child(v_flex().flex_1().min_w(0).mr(-7)
@@ -255,7 +252,7 @@ export default class Boss extends View {
           .when(Boolean(a.ask), (el) => el.child(div().text_size(10.5).text_color(t.foreground).child(a.ask))));
     };
     return box.children(g.spaces.map((s, i) => v_flex().flex_none().pt(6).pb(5).when(i > 0, (el) => el.border_t(1).border_color(t.input))
-      .child(h_flex().id(`sp-${s.id}`).h(32).gap(8).items_center().on_click(() => run("space.select", { id: s.id })).child(keycap(t, `⌃${s.n}`))
+      .child(h_flex().id(`sp-${s.id}`).h(32).gap(8).items_center().on_click(() => run("space.select", { id: s.id })).child(keycap(t, `⇧${s.n}`))
         .child(div().flex_1().min_w(0).truncate().text_size(14).font_semibold().text_color(t.foreground).child(s.name)))
       .children(tabsOf(s, list).map((c) => h_flex().flex_none().items_start().gap(8).py(3).border_t(1).border_color(t.border)
         .child(v_flex().id(`tb-${c.id}`).w(84).flex_none().py(4).on_click(() => run("tab.select", { id: c.id }))
