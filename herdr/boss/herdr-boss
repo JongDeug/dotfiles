@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """관제(herdr 레이아웃 boss)의 뒷일.
   herdr-boss sum <터미널>   멈춘 세션의 화면을 작은 모델로 읽어 한 줄 요약을 라벨(boss.*)로 단다. mods/boss 가 부른다.
-  herdr-boss number         번호가 없는 세션에 번호를 준다. mods/boss 가 부른다.
   herdr-boss ls             모든 세션을 번호 · 상태 · 요약으로 보여 준다. Coordinator 가 읽는다.
   herdr-boss go <번호>      그 세션으로 화면을 옮긴다. 0 은 관제.
   herdr-boss load [컴퓨터]  컴퓨터마다 지금 [CPU, GPU, 메모리] 사용률(%)을 1초 동안 잰다. 못 재면 null. mods/boss 와 Coordinator 가 읽는다.
   herdr-boss open           관제 워크스페이스(컴퓨터 셋 + Coordinator)가 없으면 만들고 연다.
   herdr-boss test           번호 매기기 자체 점검.
-번호는 워크스페이스 번호(⌃n) 뒤에 그 안의 세션 번호(라벨 boss.n)를 붙인 것이다: 23 = ⌃2 의 3. 세션이 끝날 때까지 그대로다."""
-import fcntl, json, os, re, subprocess, sys, tempfile, time
+번호는 자리다: 워크스페이스(⌃n) · 탭 · 칸을 붙여 쓴다. 312 = ⌃3 의 첫 탭, 둘째 칸. 터미널이 하나뿐인 탭은 칸을 뺀다(12). 탭이나 칸을 옮기면 바뀐다. mods/boss 의 codes 와 같은 규칙이다."""
+import json, os, re, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 
 HOME = os.path.expanduser("~")
@@ -84,18 +83,8 @@ def need(t):
     return bool(fresh(t) and t.get("labels", {}).get("boss.q"))
 
 
-def code(s, t):
-    k = t.get("labels", {}).get("boss.n")
-    return f"{s['n']}{k}" if k else ""
-
-
-def assign(rows):
-    """[(주소, 지금 번호)] -> {주소: 새 번호}. 받은 번호는 그대로 두고, 없거나 겹친 것만 빈 번호를 받는다."""
-    taken, new = set(), []
-    for a, k in rows:
-        new.append(a) if not k or k in taken else taken.add(k)
-    free = (n for n in range(1, 1000) if n not in taken)
-    return {a: next(free) for a in new}
+def code(space, tab, pane, count):
+    return f"{space}{tab}{pane}" if count > 1 else f"{space}{tab}"
 
 
 def spaces():
@@ -105,14 +94,14 @@ def spaces():
 
 
 def agents():
-    """관제 안의 Coordinator 를 뺀 모든 에이전트. (워크스페이스, 탭 이름, hc get)"""
+    """관제 안의 Coordinator 를 뺀 모든 에이전트. (번호, 워크스페이스, 탭 이름, hc get)"""
     out = []
     for s in spaces():
-        for tab in s["tabs"]:
-            for x in tab["terminals"]:
+        for i, tab in enumerate(s["tabs"], 1):
+            for j, x in enumerate(tab["terminals"], 1):
                 if x.get("app"):
                     try:
-                        out.append((s, tab["name"], get(x["terminal"])))
+                        out.append((code(s["n"], i, j, len(tab["terminals"])), s, tab["name"], get(x["terminal"])))
                     except RuntimeError:
                         pass  # 방금 닫혔거나 그 컴퓨터가 끊겼다
     return out
@@ -141,21 +130,10 @@ def summarize(addr):
         sh("hc", "label", addr, "boss.busy=", check=False)
 
 
-def number():
-    with open(f"{tempfile.gettempdir()}/herdr-boss.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        by = {}
-        for s, _, t in agents():
-            by.setdefault(s["id"], []).append((t["address"], int(t.get("labels", {}).get("boss.n") or 0)))
-        for rows in by.values():
-            for addr, k in assign(rows).items():
-                sh("hc", "label", addr, f"boss.n={k}")
-
-
 def go(no):
     if no == "0":
         return open_space()
-    hit = next((t for s, _, t in agents() if code(s, t) == no), None)
+    hit = next((t for c, _, _, t in agents() if c == no), None)
     if not hit:
         raise RuntimeError(f"{no}번 세션이 없다")
     do("pane.focus", terminal=hit["address"])
@@ -163,10 +141,10 @@ def go(no):
 
 def ls():
     state = {"working": "일하는 중", "blocked": "막힘"}
-    for s, tab, t in sorted(agents(), key=lambda x: (not need(x[2]), int(code(x[0], x[2]) or 999))):
+    for no, s, tab, t in sorted(agents(), key=lambda x: not need(x[3])):  # agents 가 이미 번호 순서다
         l, q = t.get("labels", {}), need(t)
         st = (t.get("status") or {}).get("state")
-        head = f"{code(s, t) or '?'}번 " + (("직접 할 것" if l.get("boss.hand") else "답할 것") if q else state.get(st, "쉬는 중"))
+        head = f"{no}번 " + (("직접 할 것" if l.get("boss.hand") else "답할 것") if q else state.get(st, "쉬는 중"))
         body = " / ".join(x for x in (l.get("boss.sum"), l.get("boss.ask") if q else "") if x) if fresh(t) else "아직 요약 없음. hc read 로 볼 것"
         print(f"[{head}] {l.get('boss.title') or t.get('title')} | {t['address']} | {s.get('machine') or machine_name()} {s['name']} / {tab} | {body}")
 
@@ -227,9 +205,7 @@ def test():
     t = lambda at, ms, q="": {"labels": {"boss.at": str(at), "boss.q": str(q)}, "status_ms": ms}
     assert need(t(10, 10, 1)) and not need(t(10, 11, 1))  # 다시 일했으면 내 차례가 풀린다
     assert not need({"status_ms": 5})
-    assert assign([("a", 0), ("b", 2), ("c", 0)]) == {"a": 1, "c": 3}  # 받은 번호는 그대로
-    assert assign([("a", 1), ("b", 1)]) == {"b": 2} and assign([("a", 3)]) == {}
-    assert code({"n": 2}, {"labels": {"boss.n": "3"}}) == "23" and code({"n": 2}, {}) == ""
+    assert code(3, 1, 2, 2) == "312" and code(1, 2, 1, 1) == "12"
     assert percents("69 25 61\n") == [69, 25, 61] and percents("6 - 32") == [6, None, 32] and percents("") is None
     print("ok")
 
@@ -237,8 +213,8 @@ def test():
 if __name__ == "__main__":
     a = sys.argv[1:]
     try:
-        {"sum": lambda: summarize(a[1]), "number": number, "ls": ls, "go": lambda: go(a[1]), "load": lambda: load(*a[1:2]), "open": open_space, "test": test}[a[0]]()
+        {"sum": lambda: summarize(a[1]), "ls": ls, "go": lambda: go(a[1]), "load": lambda: load(*a[1:2]), "open": open_space, "test": test}[a[0]]()
     except (IndexError, KeyError) as e:
-        sys.exit(__doc__ if not a or a[0] not in ("sum", "number", "ls", "go", "load", "open", "test") else f"herdr-boss {a[0]}: {e!r}")
+        sys.exit(__doc__ if not a or a[0] not in ("sum", "ls", "go", "load", "open", "test") else f"herdr-boss {a[0]}: {e!r}")
     except RuntimeError as e:
         sys.exit(f"herdr-boss: {e}")

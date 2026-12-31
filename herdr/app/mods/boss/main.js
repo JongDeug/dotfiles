@@ -1,10 +1,10 @@
 // 관제 레이아웃(layouts/boss.json)의 모든 면. props.role 로 갈린다.
-//   bar   위 띠: 탭. 관제에선 비운다. 늘 떠 있어서 단축키(boss.home, boss.space1..9), 번호와 요약 부르기, 사용률 재기도 맡는다.
+//   bar   위 띠: 탭. 관제에선 비운다. 늘 떠 있어서 단축키(boss.home, boss.space1..9), 요약 부르기, 사용률 재기도 맡는다.
 //   top   왼쪽 목록 위의 빈 띠(창 단추 자리)
 //   side  왼쪽 목록: 컴퓨터 > 워크스페이스 > 탭(왼쪽 기둥) > 칸, 맨 아래에 관제로 가는 줄
 //   col   관제 워크스페이스의 칸 하나 = 컴퓨터 하나 (props.machine, null = 이 맥). 맨 위에 CPU · GPU · 메모리
 //   head  칸마다 붙는 머리줄. 컴퓨터 칸이면 새로고침 버튼
-// 세션 번호는 ⌃번호 뒤에 그 안의 차례를 붙인 두 자리(23 = ⌃2 의 3)다. 말로 "23번"이라 하면 화면에 하나뿐이게, 한 자리 숫자를 따로 쓰지 않는다. Coordinator 는 0.
+// 번호는 자리다: 워크스페이스 · 탭 · 칸을 붙여 쓴다(312 = ⌃3 의 첫 탭, 둘째 칸). 터미널이 하나뿐인 탭은 칸을 뺀다(12). prefix ⇧3 1 2 로 간다. herdr-boss 의 code 와 같은 규칙이어야 한다. Coordinator 는 0.
 // 요약은 herdr/boss/herdr-boss 가 터미널 라벨 boss.* 에 적는다. 라임은 "내 차례"에만 쓴다.
 
 import { View, div, svg } from "gpui-kit";
@@ -34,31 +34,45 @@ function groups() {
   return names.map((machine) => ({ machine, spaces: all.filter((s) => (s.machine ?? null) === machine).map((s) => ({ ...s, n: ++n })) }));
 }
 
+// 탭 안의 칸 차례. 터미널 먼저, mod 칸은 뒤로(herdr-app ls 는 터미널만 세서 그래야 herdr-boss 와 번호가 같다). prefix · pane-named 와 같은 차례.
+const inTab = (all, tab) => all.filter((p) => p.tab === tab).sort((a, b) => !a.terminal - !b.terminal);
+
+// 칸 -> 번호, 번호 순서로.
+// TODO: 탭이 10개를 넘으면 111 이 두 뜻(탭 11 · 탭 1 의 칸 1)이 된다. 그만큼 쓰게 되면 사이를 띄운다.
+function codes() {
+  const all = panes(), at = new Map();
+  for (const s of groups().flatMap((g) => g.spaces)) s.tabs.forEach((c, i) => {
+    const here = inTab(all, c.id), many = here.filter((p) => p.terminal).length > 1;
+    here.forEach((p, j) => at.set(p.pane, `${s.n}${i + 1}${many || !p.terminal ? j + 1 : ""}`));
+  });
+  return at;
+}
+
 // 모든 세션을 번호 순서로. need 는 내 차례(답을 기다리거나 막혔다), fresh 는 요약이 지금 상태보다 새것인지.
 function sessions() {
   const mine = new Set(spaces().filter(isBoss).map((s) => s.id));
-  const core = new Map(terminals().map((t) => [t.address, t])), at = new Map(groups().flatMap((g) => g.spaces.map((s) => [s.id, s.n])));
+  const core = new Map(terminals().map((t) => [t.address, t])), at = codes(), order = [...at.keys()];
   return agents().filter((a) => !mine.has(a.space)).map((a) => {
     const t = core.get(a.address), l = t?.labels ?? {}, since = a.since ?? t?.status_ms ?? 0;
     const fresh = Number(l["boss.at"] ?? 0) >= since && Boolean(l["boss.at"]);
-    const need = Boolean(fresh && l["boss.q"]) || a.status === "blocked", k = Number(l["boss.n"] ?? 0);
-    return { ...a, since, fresh, need, k, no: k ? `${at.get(a.space) ?? ""}${k}` : "", working: a.status === "working",
+    const need = Boolean(fresh && l["boss.q"]) || a.status === "blocked";
+    return { ...a, since, fresh, need, no: at.get(a.pane) ?? "", working: a.status === "working",
       name: a.pane_name || l["boss.title"] || clean(a.title) || a.program?.name || a.address,
       sum: fresh ? l["boss.sum"] : t?.report?.msg ?? "", ask: need ? l["boss.ask"] ?? "" : "" };
-  }).sort((a, b) => (a.k || 99) - (b.k || 99));
+  }).sort((a, b) => order.indexOf(a.pane) - order.indexOf(b.pane));
 }
 
-// 워크스페이스의 탭마다 세션과 맨 터미널. 이름을 안 지은 탭은 "탭 n".
-const tabsOf = (s, list) => s.tabs.map((c, i) => ({ id: c.id, key: `⌘${i + 1}`, name: c.named ? c.name : `탭 ${i + 1}`,
-  mine: list.filter((a) => a.tab === c.id), shells: panes().filter((p) => p.terminal && !p.program?.agent && p.tab === c.id) }));
-const shellText = (list) => list.length > 1 ? `터미널 ${list.length}` : "터미널";
+// 워크스페이스의 탭마다 칸(세션과 맨 터미널)을 번호 순서로. 이름을 안 지은 탭은 "탭 n".
+const tabsOf = (s, list, at = codes(), all = panes()) => s.tabs.map((c, i) => ({ id: c.id, key: `⌘${i + 1}`, name: c.named ? c.name : `탭 ${i + 1}`,
+  cells: inTab(all, c.id).filter((p) => p.terminal).map((p) => list.find((a) => a.address === p.terminal)
+    ?? { address: p.terminal, pane: p.pane, no: at.get(p.pane) ?? "", name: p.name || "터미널" }) }));
 // 한글은 아무 데서나 줄이 끊기니, 낱말마다 따로 놓아 띄어쓴 자리에서만 넘긴다.
 const words = (text) => h_flex().w_full().flex_wrap().gap_x(3).children(text.split(" ").map((w) => div().child(w)));
 const go = (a) => run("pane.focus", { pane: a.pane });
 const dots = (t) => h_flex().gap(3).flex_none().items_center()
   .children([0, 1, 2].map((i) => div().size(3.5).rounded(2).bg(t.muted).loop("opacity", { from: 0.25, to: 1, period: 1100 + i * 180 })));
 // 번호는 늘 보인다. 라임 = 내 차례, 흰색 = 일하는 중, 어두운 회색 = 쉬는 중(고른 줄은 배경이 밝아 한 단계 밝게).
-const num = (t, s, picked = false) => div().flex_none().w(20).text_size(12).font_semibold().text_color(s.need ? t.blocked : s.working ? t.foreground : picked ? t.dim : t.idle).child(s.no);
+const num = (t, s, picked = false) => div().flex_none().w(26).text_size(12).font_semibold().text_color(s.need ? t.blocked : s.working ? t.foreground : picked ? t.dim : t.idle).child(s.no);
 const keycap = (t, text) => div().flex_none().px(4).h(16).flex().items_center().rounded(4).border(1).border_color(t.input).text_size(10).text_color(t.muted).font_family(layout()?.font ?? "Menlo").child(text); // 터미널 글꼴: 0 이 O 로 보이지 않게
 const machineIcon = (t, name, size) => svg(`mods/boss/${ICON[name] ?? "server"}.svg`).size(size).flex_none().text_color(t.foreground);
 
@@ -80,7 +94,6 @@ export default class Boss extends View {
     if (this.role !== "bar") return;
     cx.timer.every(LOAD_MS, (cx) => this.load(cx));
     this.scroll = ScrollHandle.new();
-    this.asked = {}; // 번호를 달라고 한 세션 묶음 -> 시각
     this.tried = {}; // 터미널 -> 요약을 부른 상태 시각. 같은 상태를 두 번 부르지 않는다.
     this.running = 0;
     cx.spawn(async () => {
@@ -106,14 +119,6 @@ export default class Boss extends View {
     exec(BIN(), ["open"], { timeout: 60000 }).then((r) => { if (r.code) notify({ title: "관제를 못 열었어요", body: r.stderr.slice(0, 200), level: "error" }); })
       .catch((e) => notify({ title: "관제를 못 열었어요", body: String(e).slice(0, 200), level: "error" }))
       .finally(() => { this.opening = false; });
-  }
-
-  // 번호가 없거나, 워크스페이스를 옮겨 와 겹친 세션이 있으면 번호를 받아 온다. 안 되면 30초 뒤에 다시.
-  number(list) {
-    const seen = new Set(), bad = list.filter((s) => { const key = `${s.space} ${s.k}`; return !s.k || seen.has(key) || !seen.add(key); }).map((s) => s.address).join(" ");
-    if (checking() || !bad || Date.now() - (this.asked[bad] ?? 0) < 30000) return;
-    this.asked = { [bad]: Date.now() };
-    exec(BIN(), ["number"], { timeout: 30000 }).catch((e) => console.log("herdr-boss number", String(e)));
   }
 
   // 멈춘 세션 가운데 요약이 낡은 것을 읽힌다. 한 번에 셋까지.
@@ -165,7 +170,6 @@ export default class Boss extends View {
     const RANK = { blocked: 0, done: 1, working: 2, idle: 3 };
     // cmd-] / cmd-[ 차례: 내 차례 먼저, 그다음은 전처럼 급한 순.
     setAgentOrder([...list].sort((a, b) => b.need - a.need || RANK[a.status] - RANK[b.status] || b.since - a.since).map((s) => s.address));
-    this.number(list);
     this.summarize(cx, list);
     this.syncSidebar(active);
 
@@ -205,12 +209,10 @@ export default class Boss extends View {
       .children(tabsOf(s, list).map((c) => h_flex().flex_none().items_start().gap(4).py(2).border_t(1).border_color(t.border)
         .child(div().id(`tb-${c.id}`).w(58).flex_none().pt(3).text_size(11.5).font_medium().text_color(t.muted).hover((x) => x.text_color(t.foreground)).on_click(() => run("tab.select", { id: c.id })).child(words(c.name)))
         .child(v_flex().flex_1().min_w(0).mr(-7)
-          .children(c.mine.map((a) => h_flex().id(`ag-${a.address}`).h(22).px(6).gap(5).flex_none().items_center().rounded(6)
+          .children(c.cells.map((a) => h_flex().id(`ag-${a.address}`).h(22).px(6).gap(5).flex_none().items_center().rounded(6)
             .when(a.pane === here, (el) => el.bg(t.selected)).when(a.pane !== here, (el) => el.hover((x) => x.bg(t.hover))).on_click(() => go(a))
             .child(num(t, a, a.pane === here).text_size(11)).child(div().flex_1().min_w(0).truncate().text_size(11).text_color(a.pane === here || a.need || a.working ? t.foreground : t.dim).child(a.name))
-            .when(a.working && !a.need, (el) => el.child(dots(t)))))
-          .when(c.shells.length > 0, (el) => el.child(h_flex().id(`sh-${c.id}`).h(22).pl(31).items_center().rounded(6).text_size(11).text_color(t.dim)
-            .when(c.shells.some((p) => p.pane === here), (x) => x.bg(t.selected)).hover((x) => x.bg(t.hover)).on_click(() => go(c.shells[0])).child(shellText(c.shells)))))));
+            .when(a.working && !a.need, (el) => el.child(dots(t))))))));
     return v_flex().size_full().min_h(0).bg(t.chrome)
       .child(v_flex().id("side-list").flex_1().min_h(0).overflow_y_scrollbar().children(groups().map((g, i) => {
         const name = g.machine ?? this.local, off = machines().find((m) => m.name === g.machine)?.layout === "unavailable";
@@ -258,8 +260,7 @@ export default class Boss extends View {
         .child(v_flex().id(`tb-${c.id}`).w(84).flex_none().py(4).on_click(() => run("tab.select", { id: c.id }))
           .child(div().text_size(10).text_color(t.dim).font_family(layout()?.font ?? "Menlo").child(c.key))
           .child(div().text_size(12.5).font_medium().text_color(t.muted).child(words(c.name))))
-        .child(v_flex().flex_1().min_w(0).children(c.mine.map(item))
-          .when(c.shells.length > 0, (el) => el.child(div().id(`sh-${c.id}`).mx(-7).pl(33).py(4).rounded(6).text_size(10.5).text_color(t.dim).hover((x) => x.bg(t.hover)).on_click(() => go(c.shells[0])).child(shellText(c.shells)))))))));
+        .child(v_flex().flex_1().min_w(0).children(c.cells.map(item)))))));
   }
 
   head(t) {
@@ -274,16 +275,14 @@ export default class Boss extends View {
           .child(svg("mods/boss/refresh.svg").size(12).text_color(this.loading ? t.foreground : t.dim).when(Boolean(this.loading), (el) => el.spin(900))));
     }
     const a = sessions().find((x) => x.address === p.terminal), h = home();
-    const here = panes().filter((x) => x.tab === p.tab), n = here.findIndex((x) => x.pane === p.pane) + 1;
+    const no = codes().get(p.pane);
     const dir = !p.cwd ? "" : p.cwd === h ? "~" : p.cwd.startsWith(`${h}/`) ? `~${p.cwd.slice(h.length)}` : p.cwd;
     const bossPane = p.name === CHIEF;
     return row
-      .when(Boolean(a?.no || bossPane), (el) => el.child(num(t, bossPane ? { no: "0", working: agents().find((x) => x.address === p.terminal)?.status === "working" } : a).w("auto").when(bossPane, (x) => x.text_size(16))))
+      .when(Boolean(no || bossPane), (el) => el.child(num(t, bossPane ? { no: "0", working: agents().find((x) => x.address === p.terminal)?.status === "working" } : a ?? { no }).w("auto").when(bossPane, (x) => x.text_size(16))))
       .child(bossPane ? title(CHIEF, 16) : title(a?.name ?? p.name ?? (p.program?.shell ? p.program.name : clean(p.title) || p.program?.name || "터미널")))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(bossPane ? "" : p.branch ? `${dir}, ${p.branch}` : dir))
-      .when(Boolean(a?.working && !a.need), (el) => el.child(dots(t)))
-      // prefix s 다음에 누르는 자리. 세션 번호와 헷갈리지 않게 s 를 붙여 오른쪽에 둔다.
-      .when(here.length > 1 && !bossPane, (el) => el.child(keycap(t, `s${n}`)));
+      .when(Boolean(a?.working && !a.need), (el) => el.child(dots(t)));
   }
 
   render(cx) {

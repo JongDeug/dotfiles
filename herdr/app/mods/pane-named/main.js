@@ -80,7 +80,7 @@ export default class Pane extends View {
     const pane = p.pane;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     // prefix s then this number focuses the pane (the prefix mod counts the same list).
-    const here = panes().filter((x) => x.tab === p.tab), n = here.findIndex((x) => x.pane === pane) + 1;
+    const here = panes().filter((x) => x.tab === p.tab).sort((a, b) => !a.terminal - !b.terminal), n = here.findIndex((x) => x.pane === pane) + 1;
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()

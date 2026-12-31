@@ -3,7 +3,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, focused, panes, terminals, theme, shared, setShared, exec, home, layout, notify } from "herdr";
+import { run, props, closeOverlay, openOverlay, focused, panes, spaces, terminals, theme, shared, setShared, exec, home, layout, notify } from "herdr";
 
 // 2-beolsik jamo -> key, so the prefix works with the Korean IME on.
 const JAMO = { "ㅂ": "q", "ㅈ": "w", "ㄷ": "e", "ㄱ": "r", "ㅅ": "t", "ㅛ": "y", "ㅕ": "u", "ㅑ": "i", "ㅐ": "o", "ㅔ": "p",
@@ -15,7 +15,10 @@ const ALIAS = { "shift-;": ":", "shift-'": "\"", "shift-\\": "|", "shift-[": "{"
   "!": "shift-1", "@": "shift-2", "#": "shift-3", "$": "shift-4", "%": "shift-5", "^": "shift-6", "&": "shift-7", "*": "shift-8", "(": "shift-9" };
 
 // N = the number the spaces-num sidebar shows (its "spaces.order"); else the app's own order.
-const selectSpace = (n) => { const id = shared("spaces.order")?.[n - 1]; run("space.select", id ? { id } : { index: n }); };
+const spaceAt = (n) => { const id = shared("spaces.order")?.[n - 1]; return id ? spaces().find((s) => s.id === id) : spaces()[n - 1]; };
+
+// A tab's panes in the order the headers number them: terminals, then mod panes (as in boss and pane-named).
+const inTab = (tab) => panes().filter((p) => p.tab === tab).sort((a, b) => !a.terminal - !b.terminal);
 
 const worktree = (action, w, h) => (f) =>
   openOverlay({ mod: "worktree", kind: "dialog", width: w, height: h, props: { space: f?.space, folder: f?.cwd, action } });
@@ -149,11 +152,11 @@ const GROUPS = [
 const group = (title) => GROUPS.find((g) => g[0] === title)[1];
 for (let i = 1; i <= 9; i++) {
   group("Tab").push([`${i}`, `tab ${i}`, () => run("tab.select", { index: i })]);
-  group("Space").push([`shift-${i}`, `space ${i}`, () => selectSpace(i)]);
+  group("Space").push([`shift-${i}`, `space ${i}`, null]);
 }
 const BINDS = GROUPS.flatMap((g) => g[1]);
 // The help shows runs as one chip: hjkl, ⇧hjkl, 1-9, ⇧1-9.
-const CHIP = { h: ["hjkl", "move"], "shift-h": ["⇧hjkl", "swap"], 1: ["1-9", "tab N"], "shift-1": ["⇧1-9", "space N"] };
+const CHIP = { h: ["hjkl", "move"], "shift-h": ["⇧hjkl", "swap"], 1: ["1-9", "tab N"], "shift-1": ["⇧1-9", "space N → tab → pane"] };
 const hidden = (k) => /^(shift-)?[jkl2-9]$/.test(k);
 const BY_KEY = new Map(BINDS.map((b) => [b[0], b]));
 
@@ -205,14 +208,26 @@ export default class Prefix extends View {
           if (k) enqueue(f, k === "q" ? undefined : k === "x" ? 0 : Number(k));
           return;
         }
-        if (this.mode === "s") {
+        if (this.tab || this.space) {
+          // ⇧ may still be down from ⇧N, so ⇧3 counts as 3.
+          const k = (ALIAS[e.keystroke] ?? e.keystroke).replace("shift-", ""), n = Number(k) - 1;
+          let pane;
+          if (this.tab) pane = inTab(this.tab.id)[n];
+          else if (this.space.tabs[n]) {
+            const tab = this.space.tabs[n], here = inTab(tab.id);
+            if (here.length > 1) { this.tab = tab; cx.notify(); return; }
+            pane = here[0];
+          }
           closeOverlay(id);
-          const p = panes().filter((x) => x.tab === f?.tab)[Number(e.keystroke) - 1];
-          if (p) run("pane.focus", { pane: p.pane });
+          if (pane) run("pane.focus", { pane: pane.pane });
+          else if (k === "enter") this.tab ? run("tab.select", { id: this.tab.id }) : run("space.select", { id: this.space.id });
           return;
         }
         const b = resolve(e);
-        // q and s pick with one more key (their action is null).
+        const n = /^shift-([1-9])$/.exec(b?.[0] ?? "")?.[1];
+        if (n) { this.space = spaceAt(Number(n)); if (this.space) cx.notify(); else closeOverlay(id); return; }
+        if (b?.[0] === "s") { this.tab = { id: f?.tab }; cx.notify(); return; }
+        // q, s and ⇧N pick with more keys (their action is null).
         if (b && !b[2]) { this.mode = b[0]; cx.notify(); return; }
         if (b?.[3]) {
           cx.spawn(async () => { try { await b[2](f, id); } finally { closeOverlay(id); } });
@@ -222,13 +237,17 @@ export default class Prefix extends View {
         if (b) b[2](f);
       })
       .size_full().p(10).gap(8).bg(t.popover).text_size(11);
-    if (this.mode === "s") {
-      const here = panes().filter((p) => p.tab === this.f?.tab);
+    if (this.tab || this.space) {
+      const title = [this.space?.name, this.tab && (this.tab.name ?? "Pane")].filter(Boolean).join(" / ");
+      const picks = this.tab ? inTab(this.tab.id).map((p) => (p.pane === this.f?.pane ? "here" : paneName(p))) : this.space.tabs.map((c) => c.name);
       return base
         .child(h_flex().justify_between()
-          .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Pane"))
+          .child(div().text_size(13).font_semibold().text_color(t.foreground).child(title))
           .child(div().text_color(t.dim).child("Esc")))
-        .child(h_flex().flex_wrap().gap(4).children(here.map((p, i) => chip([`${i + 1}`, p.pane === this.f?.pane ? "here" : paneName(p)]))));
+        .child(h_flex().flex_wrap().gap(4).children([
+          ...picks.slice(0, 9).map((name, i) => chip([`${i + 1}`, name])),
+          ...(this.space ? [chip(["Enter", this.tab ? "tab" : "space"])] : []),
+        ]));
     }
     if (this.mode === "q") {
       const slots = queueSlots();
