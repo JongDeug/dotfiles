@@ -106,7 +106,7 @@ export default class Atlas extends View {
   }
   // 3D 창에 지금 볼 것을 알린다. 달라졌거나 시킬 일(act)이 있을 때만. 모형이 아니거나 위에 다른 창이 떠서 키보드를 가져갔으면 치운다.
   state() {
-    if (this.gone || !this.map()?.board || !(this.typing || this.handle.is_focused())) return { hide: true };
+    if (this.gone || !this.map()?.board || this.lost()) return { hide: true };
     const z = zoom(), n = this.toasts;
     return { top: HEAD * z, scale: z, hole: n ? [16, 16, 340, n * 80 - 8].map((v) => v * z) : null, tab: this.tab, look: this.look, sel: this.sel ?? null, hits: this.hits && this.hits.filter((h) => h.tab === this.tab).map((h) => h.n.key) };
   }
@@ -118,18 +118,19 @@ export default class Atlas extends View {
     this.said = said;
     return (this.line = (this.line ?? Promise.resolve()).then(() => exec(this.d.glass[0], [this.d.glass[1], JSON.stringify({ ...state, act })])).catch(() => {})); // 앞의 말이 닿은 뒤에 다음 말을 한다
   }
-  lost() { return !this.typing && !this.handle.is_focused(); } // 키보드가 여기를 떠났나
-  async peek() { // 알림은 몇 개나 떴나. 키보드가 떠났으면 왜 떠났는지도 본다
+  // 키보드가 여기를 떠났나. 다른 앱으로 넘어갈 때도 찾기 칸은 blur 를 받는데, 그건 떠난 게 아니다
+  lost() { return !this.typing && !this.handle.is_focused() && (this.covered || !!window()?.active); }
+  async peek() { // 알림은 몇 개나 떴나. 밑의 창이 바뀌었거나 키보드가 떠났으면 비킬지도 정한다
     if (this.gone || this.looking) return;
     this.looking = true;
     const lost = this.lost(); // 묻기 전에 재야, 묻는 사이에 뜬 창을 놓치지 않는다
-    if (!lost) this.pane = focused()?.pane;
     try {
-      const up = JSON.parse((await exec("herdr-app", ["status"])).stdout).overlays, top = up.filter((o) => o !== "toast").at(-1), covered = this.covered;
+      const up = JSON.parse((await exec("herdr-app", ["status"])).stdout).overlays, top = up.filter((o) => o !== "toast").at(-1);
+      const covered = this.covered, away = lost && this.lost(), moved = focused()?.pane !== this.pane;
       this.toasts = up.filter((o) => o === "toast").length;
       this.covered = top !== "map";
-      if (!this.covered && lost && this.lost()) {
-        if (covered && focused()?.pane === this.pane) this.type(false); // 위에 떴던 명령창이 닫혔다. 앱이 키보드를 안 돌려주니 되찾는다
+      if (!this.covered && (moved || away)) {
+        if (covered && !moved) this.type(false); // 위에 떴던 명령창이 닫혔다. 앱이 키보드를 안 돌려주니 되찾는다
         else await this.leave(); // 알림을 누르거나 단축키로 다른 창을 불렀다. 그 창이 보이게 비킨다
       }
     } catch {}
