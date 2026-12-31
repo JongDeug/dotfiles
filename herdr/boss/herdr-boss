@@ -5,6 +5,7 @@
   herdr-boss go <번호>      그 세션으로 화면을 옮긴다. 0 은 관제.
   herdr-boss load [컴퓨터]  컴퓨터마다 지금 [CPU, GPU, 메모리] 사용률(%)을 1초 동안 잰다. 못 재면 null. mods/boss 와 Coordinator 가 읽는다.
   herdr-boss open           관제 워크스페이스(컴퓨터 셋 + Coordinator)가 없으면 만들고 연다.
+  herdr-boss wake <탭>      꺼진 Coordinator 를 다시 켜서 그 탭의 채팅 칸(mods/chat)에 잇는다.
   herdr-boss test           번호 매기기 자체 점검.
 번호는 자리다: 워크스페이스 · 탭 · 칸을 붙여 쓴다. 312 = 워크스페이스 3 의 첫 탭, 둘째 칸. 터미널이 하나뿐인 탭은 칸을 뺀다(12). 탭이나 칸을 옮기면 바뀐다. mods/boss 의 codes 와 같은 규칙이다."""
 import json, os, re, subprocess, sys, tempfile, time
@@ -26,6 +27,7 @@ def machine_name():
 
 if os.path.isdir(f"{HOME}/.claude-work"):  # 이 맥에서 구독이 살아 있는 계정
     os.environ["CLAUDE_CONFIG_DIR"] = f"{HOME}/.claude-work"
+CLAUDE = ["cc-w"] if "CLAUDE_CONFIG_DIR" in os.environ else ["claude"]
 
 SCHEMA = {
     "type": "object",
@@ -184,21 +186,30 @@ def open_space():
     if mine:
         return do("space.select", id=mine["id"])
     others = machine_names()
-    claude = ["cc-w"] if "CLAUDE_CONFIG_DIR" in os.environ else ["claude"]
-    boss = do("space.new", name=SPACE, folder=HERE, machine="", argv=claude, focus=False)
-    # Coordinator 가 맨 앞. 컴퓨터는 Coordinator 바로 오른쪽에 뒤엣것부터 끼운다: Coordinator | 이 맥 | 나머지 이름순.
+    boss = do("space.new", name=SPACE, folder=HERE, machine="", argv=CLAUDE, focus=False)
+    # Coordinator 는 채팅 칸(mods/chat)이고 터미널은 뒤 탭에서 돈다. 컴퓨터는 그 오른쪽에 뒤엣것부터 끼운다: Coordinator | 이 맥 | 나머지 이름순.
     first = machine_name() or "work"
-    pane = next(t["pane"] for s in json.loads(sh("herdr-app", "ls"))["spaces"] if s["id"] == boss["space"] for t in s["tabs"][0]["terminals"])
-    made = {}
+    chat = do("tab.new", space=boss["space"], mod="chat", focus=False)
+    seat(boss, chat["tab"])
     for m in reversed([first, *sorted(others)]):
-        made[m] = do("pane.split", direction="right", pane=pane, mod="boss", props={"role": "col", "machine": None if m == first else m})["pane"]
-        do("pane.rename", pane=made[m], name=m)
-    do("pane.rename", pane=pane, name=CHIEF)
-    for p in [*made.values()]:
-        do("layout.resize", id=p, weight=1)
-    do("layout.resize", id=pane, weight=1.25)
+        made = do("pane.split", direction="right", pane=chat["pane"], mod="boss", props={"role": "col", "machine": None if m == first else m})["pane"]
+        do("pane.rename", pane=made, name=m)
+        do("layout.resize", id=made, weight=1)
+    do("pane.rename", pane=chat["pane"], name=CHIEF)
+    do("layout.resize", id=chat["pane"], weight=1.25)
     do("space.select", id=boss["space"])
-    do("pane.focus", pane=pane)
+    do("pane.focus", pane=chat["pane"])
+
+
+def seat(term, tab):
+    """터미널을 그 탭의 채팅 칸에 잇고, 터미널이 있는 탭은 치워 둔다."""
+    sh("hc", "label", term["terminal"], f"chat.tab={tab}")
+    do("tab.settle", id=term["tab"])
+
+
+def wake(tab):
+    mine = next(s for s in json.loads(sh("herdr-app", "ls"))["spaces"] if s["name"] == SPACE and not s.get("machine"))
+    seat(do("tab.new", space=mine["id"], folder=HERE, argv=CLAUDE, focus=False), tab)
 
 
 def test():
@@ -213,8 +224,8 @@ def test():
 if __name__ == "__main__":
     a = sys.argv[1:]
     try:
-        {"sum": lambda: summarize(a[1]), "ls": ls, "go": lambda: go(a[1]), "load": lambda: load(*a[1:2]), "open": open_space, "test": test}[a[0]]()
+        {"sum": lambda: summarize(a[1]), "ls": ls, "go": lambda: go(a[1]), "load": lambda: load(*a[1:2]), "open": open_space, "wake": lambda: wake(a[1]), "test": test}[a[0]]()
     except (IndexError, KeyError) as e:
-        sys.exit(__doc__ if not a or a[0] not in ("sum", "ls", "go", "load", "open", "test") else f"herdr-boss {a[0]}: {e!r}")
+        sys.exit(__doc__ if not a or a[0] not in ("sum", "ls", "go", "load", "open", "wake", "test") else f"herdr-boss {a[0]}: {e!r}")
     except RuntimeError as e:
         sys.exit(f"herdr-boss: {e}")

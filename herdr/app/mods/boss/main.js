@@ -108,7 +108,7 @@ export default class Boss extends View {
   // Coordinator 입력창으로. 거기서 또 누르면 보던 워크스페이스로 돌아간다.
   home() {
     const s = spaces().find((x) => isBoss(x) && !x.machine);
-    const chief = s && panes().find((p) => p.terminal && p.name === CHIEF && s.tabs.some((x) => x.id === p.tab));
+    const chief = s && panes().find((p) => p.name === CHIEF && s.tabs.some((x) => x.id === p.tab));
     if (chief && !(s.active && focused()?.pane === chief.pane)) return run("pane.focus", { pane: chief.pane });
     if (s && !s.active) return run("space.select", { id: s.id });
     if (s) { const back = spaces().find((x) => x.id === shared("boss.back")); return back && run("space.select", { id: back.id }); }
@@ -275,12 +275,15 @@ export default class Boss extends View {
     const a = sessions().find((x) => x.address === p.terminal), h = home();
     const no = codes().get(p.pane);
     const dir = !p.cwd ? "" : p.cwd === h ? "~" : p.cwd.startsWith(`${h}/`) ? `~${p.cwd.slice(h.length)}` : p.cwd;
-    const bossPane = p.name === CHIEF, busy = bossPane ? agents().find((x) => x.address === p.terminal)?.status === "working" : a?.working && !a.need;
+    const bossPane = p.name === CHIEF, chief = bossPane ? terminals().find((x) => x.labels?.["chat.tab"] === p.tab) : null; // 채팅 칸(mods/chat)의 터미널은 뒤 탭에 있다
+    const busy = bossPane ? chief?.status === "working" : a?.working && !a.need;
     return row
       .when(Boolean(no), (el) => el.child(num(t, a ?? { no }).w("auto")))
       .child(bossPane ? title(CHIEF, 16) : title(a?.name ?? p.name ?? (p.program?.shell ? p.program.name : clean(p.title) || p.program?.name || "터미널")))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(bossPane ? "" : p.branch ? `${dir}, ${p.branch}` : dir))
-      .when(Boolean(busy), (el) => el.child(dots(t)));
+      .when(Boolean(busy), (el) => el.child(dots(t)))
+      .when(Boolean(chief), (el) => el.child(div().id("chief-term").flex_none().text_color(t.dim).hover((s) => s.text_color(t.foreground))
+        .on_click((_e, cx) => { cx.stop_propagation(); run("pane.focus", { terminal: chief.address }); }).child("터미널")));
   }
 
   render(cx) {
